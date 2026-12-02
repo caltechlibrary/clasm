@@ -65,7 +65,7 @@ func TestTaggedResourcesForKind_ListsVolumesSnapshotsAndInterfacesWithTheirTags(
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		if title != tc.title || len(rows) != 1 || rows[0].ID != tc.id || !strings.Contains(rows[0].Label, tc.id) || !reflect.DeepEqual(rows[0].Tags, tc.tags) {
+		if title != tc.title || len(rows) != 1 || rows[0].ID != tc.id || rows[0].Label == "" || !reflect.DeepEqual(rows[0].Tags, tc.tags) {
 			t.Errorf("%s: title %q rows %+v", kind, title, rows)
 		}
 	}
@@ -82,15 +82,17 @@ func TestTaggedResourcesForKind_AFailedRegionIsNamed(t *testing.T) {
 	}
 }
 
-func TestVolumeSnapshotAndInterfaceLabels_NameWhatYouAreAboutToTag(t *testing.T) {
+// The row's ID is its own column in "Show all tags" (see tag_list_labels_test.go),
+// so the label carries the details that tell the resources apart, not the ID.
+func TestVolumeSnapshotAndInterfaceLabels_CarryTheDetails(t *testing.T) {
 	src := TagSources{EC2Clients: ebsFixtureClients()}
 	_, vols, _ := taggedResourcesForKind(context.Background(), "EBS Volume", src)
 	_, snaps, _ := taggedResourcesForKind(context.Background(), "EBS Snapshot", src)
 	_, enis, _ := taggedResourcesForKind(context.Background(), "Network Interface", src)
 	for what, want := range map[string][]string{
-		vols[0].Label:  {"vol-1", "250 GiB", "in-use", "i-9", "us-west-2"},
-		snaps[0].Label: {"snap-1", "100 GiB", "CreateImage", "us-west-2"},
-		enis[0].Label:  {"eni-1", "10.0.0.5", "us-west-2"},
+		vols[0].Label:  {"250 GiB", "in-use", "i-9", "us-west-2"},
+		snaps[0].Label: {"100 GiB", "CreateImage", "us-west-2"},
+		enis[0].Label:  {"10.0.0.5", "us-west-2"},
 	} {
 		for _, w := range want {
 			if !strings.Contains(what, w) {

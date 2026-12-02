@@ -563,10 +563,35 @@ func iamPolicyTaggedResources(policies []inventory.IAMPolicySummary) []ui.Tagged
 	return rows
 }
 
+// "Show all tags" has an ID column of its own beside the LABEL column, which the
+// list view cuts at 40 characters. A picker label leads with the ID, so using it
+// here repeated the ID and cut the state off (found 2026-10-19). These are the
+// details alone, ordered so what identifies the resource (size, state, date) comes
+// before the long parts (what it is attached to, a snapshot's description).
+func volumeListDetail(v inventory.Volume) string {
+	attached := "unattached"
+	if v.AttachedTo != "" {
+		attached = "attached to " + v.AttachedTo
+	}
+	return fmt.Sprintf("%d GiB %s, %s, %s, %s", v.SizeGiB, v.VolumeType, v.State, attached, v.Region)
+}
+
+func snapshotListDetail(s inventory.Snapshot) string {
+	return fmt.Sprintf("%d GiB, %s, %s, %s, %s", s.VolumeSizeGiB, s.State, s.Started, s.Region, s.Description)
+}
+
+func networkInterfaceListDetail(n inventory.NetworkInterface) string {
+	attached := "unattached"
+	if n.AttachedTo != "" {
+		attached = "attached to " + n.AttachedTo
+	}
+	return fmt.Sprintf("%s, %s, %s, %s", n.Status, n.PrivateIP, attached, n.Region)
+}
+
 func volumeTaggedResources(volumes []inventory.Volume) []ui.TaggedResource {
 	rows := make([]ui.TaggedResource, len(volumes))
 	for i, v := range volumes {
-		rows[i] = ui.TaggedResource{ID: v.VolumeID, Label: volumeLabel(v), Tags: v.Tags}
+		rows[i] = ui.TaggedResource{ID: v.VolumeID, Label: volumeListDetail(v), Tags: v.Tags}
 	}
 	return rows
 }
@@ -574,7 +599,7 @@ func volumeTaggedResources(volumes []inventory.Volume) []ui.TaggedResource {
 func snapshotTaggedResources(snapshots []inventory.Snapshot) []ui.TaggedResource {
 	rows := make([]ui.TaggedResource, len(snapshots))
 	for i, s := range snapshots {
-		rows[i] = ui.TaggedResource{ID: s.SnapshotID, Label: snapshotLabel(s), Tags: s.Tags}
+		rows[i] = ui.TaggedResource{ID: s.SnapshotID, Label: snapshotListDetail(s), Tags: s.Tags}
 	}
 	return rows
 }
@@ -582,7 +607,7 @@ func snapshotTaggedResources(snapshots []inventory.Snapshot) []ui.TaggedResource
 func networkInterfaceTaggedResources(interfaces []inventory.NetworkInterface) []ui.TaggedResource {
 	rows := make([]ui.TaggedResource, len(interfaces))
 	for i, n := range interfaces {
-		rows[i] = ui.TaggedResource{ID: n.ID, Label: networkInterfaceLabel(n), Tags: n.Tags}
+		rows[i] = ui.TaggedResource{ID: n.ID, Label: networkInterfaceListDetail(n), Tags: n.Tags}
 	}
 	return rows
 }

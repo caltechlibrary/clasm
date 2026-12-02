@@ -132,7 +132,7 @@ Scope agreed 2026-12-02: a small release. In: the `~/.clasm` directory fix (done
     behind a scroll the user did not expect. The picker and list-view screens already window to the terminal.
     Fix: show `min(len(options), terminal rows minus the title and description lines)`, falling back to 10 when the
     size is unknown, and keep the cap for an unbounded list such as the account's buckets.
-  - **EBS volume rows are unhelpful when the volume has no `Name` tag.** The LABEL column repeats the ID
+  - **FIXED 2026-12-02 for v0.0.14: "Show all tags" rows for volumes, snapshots and network interfaces now use a details-only label (`volumeListDetail`, `snapshotListDetail`, `networkInterfaceListDetail`), ordered so size, state and date survive the 40-column cut; the pickers keep ID-first labels (`tag_list_labels_test.go`, RED first for all three kinds: snapshots and interfaces had the same defect, as the finding suspected). Two older tests that required the ID inside the label now check the details instead; the ID is its own field and column.** Original finding: **EBS volume rows are unhelpful when the volume has no `Name` tag.** The LABEL column repeats the ID
     (`vol-0d94… vol-0d94… (500 GiB gp2, in-…`) and the 40-character column then cuts off the state and the
     attachment (`in-use` or `available`). Drop the duplicated ID from the label and keep the state. Only volumes
     were looked at; check snapshots and network interfaces for the same.
