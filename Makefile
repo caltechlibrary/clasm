@@ -202,6 +202,8 @@ distribute_docs:
 	@cp -v INSTALL.md dist/
 	@mkdir -p dist/man/man1
 	@for FNAME in $(MAN_PAGES_1); do cp -v "man/man1/$${FNAME}" dist/man/man1/; done
+	@mkdir -p dist/man/man7
+	@for FNAME in $(MAN_PAGES_7); do cp -v "man/man7/$${FNAME}" dist/man/man7/; done
 	@for DNAME in $(DOCS); do cp -v $$DNAME dist/; done
 
 # test-release runs the tests of release.bash, and of release.ps1 when pwsh is
@@ -242,7 +244,22 @@ check-release: .FORCE
 	go test -count=1 ./... || exit 1; \
 	echo "check-release: codemeta.json, version.go, CITATION.cff, installers and docs/ carry $(VERSION); vet and tests pass"
 
-release: generate build check-release setup_dist distribute_docs dist/Linux-x86_64 dist/Linux-aarch64 dist/macOS-x86_64 dist/macOS-arm64 dist/Windows-x86_64 dist/Windows-arm64
+# check-dist opens every release zip and fails if a program, a man page of any
+# section or the licence is missing from it. The zips are built from dist/ by
+# globbing man/*, so a section the copy step forgot would otherwise ship silently
+# (v0.0.14 shipped without its section 7 pages). DIST names the directory.
+DIST = dist
+check-dist: .FORCE
+	@ls $(DIST)/*.zip >/dev/null 2>&1 || { echo "error: no zips in $(DIST)" >&2; exit 1; }; \
+	for ZIP in $(DIST)/*.zip; do \
+		LIST=$$(unzip -Z1 $$ZIP); \
+		for WANT in LICENSE codemeta.json $(foreach P,$(PROGRAMS),bin/$(P)) $(foreach M,$(MAN_PAGES_1),man/man1/$(M)) $(foreach M,$(MAN_PAGES_7),man/man7/$(M)); do \
+			case "$$WANT" in bin/*) printf "%s\n" "$$LIST" | grep -qE "^$$WANT(\.exe)?$$" || { echo "error: $$ZIP lacks $$WANT" >&2; exit 1; };; *) printf "%s\n" "$$LIST" | grep -qx "$$WANT" || { echo "error: $$ZIP lacks $$WANT" >&2; exit 1; };; esac; \
+		done; \
+	done; \
+	echo "check-dist: every zip in $(DIST) has the programs, the licence and all man pages"
+
+release: generate build check-release setup_dist distribute_docs dist/Linux-x86_64 dist/Linux-aarch64 dist/macOS-x86_64 dist/macOS-arm64 dist/Windows-x86_64 dist/Windows-arm64 check-dist
 	@printf "\ncheck-release passed. Now run: ./release.bash   (or ./release.bash --dry-run first)\n\n"
 
 
