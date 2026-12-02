@@ -4,6 +4,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -402,5 +403,116 @@ func TestDefaultPath_ReturnsHomeDirClasm(t *testing.T) {
 	want := filepath.Join(home, ".clasm")
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+// A directory at the config path is not a config file. The stock installer
+// used to leave an empty ~/.clasm directory behind, and every command then
+// failed with "is a directory" (datawork, 2026-11-18, two weeks of failed
+// backups). The directory is harmless, so Load treats it as "no config".
+func TestLoad_DirectoryAtPathReturnsDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".clasm")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(path)
+	if err != nil {
+		t.Fatalf("Load of a directory returned %v, want defaults and no error", err)
+	}
+	if !maps.Equal(sliceSet(cfg.Regions), sliceSet(DefaultRegions)) {
+		t.Errorf("Regions = %v, want the defaults %v", cfg.Regions, DefaultRegions)
+	}
+	if cfg.OriginTag.Key != DefaultOriginTagKey {
+		t.Errorf("OriginTag.Key = %q, want %q", cfg.OriginTag.Key, DefaultOriginTagKey)
+	}
+}
+
+func TestLoad_NonEmptyDirectoryAlsoReturnsDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".clasm")
+	if err := os.MkdirAll(filepath.Join(path, "installer"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("Load of a non-empty directory returned %v, want no error", err)
+	}
+}
+
+func sliceSet(s []string) map[string]bool {
+	m := map[string]bool{}
+	for _, v := range s {
+		m[v] = true
+	}
+	return m
+}
+
+func TestPathWarning(t *testing.T) {
+	dir := t.TempDir()
+
+	asDir := filepath.Join(dir, "adir")
+	if err := os.Mkdir(asDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	got := PathWarning(asDir)
+	if got == "" {
+		t.Fatal("PathWarning for a directory is empty, want a message")
+	}
+	for _, want := range []string{asDir, "directory", "rmdir"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("PathWarning = %q, want it to contain %q", got, want)
+		}
+	}
+
+	asFile := filepath.Join(dir, "afile")
+	if err := os.WriteFile(asFile, []byte("regions: [us-west-2]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := PathWarning(asFile); got != "" {
+		t.Errorf("PathWarning for a config file = %q, want empty", got)
+	}
+	if got := PathWarning(filepath.Join(dir, "missing")); got != "" {
+		t.Errorf("PathWarning for a missing path = %q, want empty", got)
+	}
+}
+
+// Save must not fail for the user whose installer left the empty directory:
+// the Configure menu's Save would otherwise say "is a directory". An EMPTY
+// directory is replaced by the file; a directory with anything in it is never
+// touched.
+func TestSave_ReplacesAnEmptyDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".clasm")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg := Config{Regions: []string{"us-east-2"}}
+
+	if err := Save(path, cfg); err != nil {
+		t.Fatalf("Save over an empty directory returned %v", err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() {
+		t.Fatalf("path should now be a file: info=%v err=%v", info, err)
+	}
+	got, err := Load(path)
+	if err != nil || len(got.Regions) != 1 || got.Regions[0] != "us-east-2" {
+		t.Errorf("round trip: regions=%v err=%v", got.Regions, err)
+	}
+}
+
+func TestSave_NeverRemovesANonEmptyDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".clasm")
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(path, "keepme")
+	if err := os.WriteFile(keep, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := Save(path, Config{}); err == nil {
+		t.Error("Save over a non-empty directory returned nil, want an error")
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Errorf("the directory's contents were touched: %v", err)
 	}
 }

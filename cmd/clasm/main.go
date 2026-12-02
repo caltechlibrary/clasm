@@ -97,6 +97,9 @@ func main() {
 		fmt.Fprintf(eout, "%v\n", err)
 		os.Exit(config.ExitCode(err))
 	}
+	if w := config.PathWarning(configPath); w != "" {
+		fmt.Fprintln(eout, w)
+	}
 
 	// appState is clasm's own runtime memory (~/.clasm_state, distinct
 	// from cfg's hand-edited ~/.clasm) -- currently only Backup Archive

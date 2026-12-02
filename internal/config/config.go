@@ -174,6 +174,14 @@ func Save(path string, cfg Config) error {
 	if err != nil {
 		return fmt.Errorf("marshaling config: %w", err)
 	}
+	// An EMPTY directory at the path (the leftover of an older installer) is
+	// replaced by the file. os.Remove removes a directory only when it is
+	// empty, so anything in it is never touched and Save then fails as before.
+	if isDir(path) {
+		if err := os.Remove(path); err != nil {
+			return fmt.Errorf("writing %s: it is a directory that is not empty; move its contents away first: %w", path, err)
+		}
+	}
 	if err := os.WriteFile(path, data, 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
@@ -201,6 +209,14 @@ func DefaultPath() string {
 // independently, not all-or-nothing.
 func Load(path string) (Config, error) {
 	cfg := Config{Regions: DefaultRegions, OriginTag: OriginTagConfig{Key: DefaultOriginTagKey}, ConfigVersion: CurrentVersion}
+
+	// A directory is not a config file. Older installers left an empty
+	// ~/.clasm directory behind, and reading it failed every command with
+	// "is a directory" (2026-11-18). It is harmless: use the defaults, and let
+	// the caller say so (PathWarning).
+	if isDir(path) {
+		return cfg, nil
+	}
 
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -233,4 +249,21 @@ func Load(path string) (Config, error) {
 		cfg.OriginTag.Key = DefaultOriginTagKey
 	}
 	return cfg, nil
+}
+
+// isDir reports whether path exists and is a directory.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// PathWarning returns a one-line message when path is a directory, or "" when
+// it is a file or does not exist. Callers print it once at startup. Load
+// carries on with the defaults for a directory, so without this the user
+// would not learn why their config (if they have one elsewhere) is ignored.
+func PathWarning(path string) string {
+	if !isDir(path) {
+		return ""
+	}
+	return fmt.Sprintf("warning: %s is a directory, not a config file; using the built-in defaults (an installer older than v0.0.14 leaves an empty one: remove it with `rmdir %s`)", path, path)
 }
