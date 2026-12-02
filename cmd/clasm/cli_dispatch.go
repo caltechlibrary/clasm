@@ -83,7 +83,9 @@ func classifyCLIArgs(args []string) (mode, domainSlug, leafSlug string, leafArgs
 // fails because of -- another domain's listings.
 func refreshForCLIDomain(ctx context.Context, domainSlug string, loaders map[string]func(context.Context) error) error {
 	if load, ok := loaders[domainSlug]; ok {
-		return load(ctx)
+		// An unreachable AWS is DR-0014's exit 69 here too, so a script can
+		// tell "try again later" from a command that is wrong.
+		return workflow.ClassifyUnavailable(load(ctx))
 	}
 	return nil
 }

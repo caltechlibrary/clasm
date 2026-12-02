@@ -717,7 +717,7 @@ func main() {
 		// state. IAM fetches what it shows and loads nothing up front.
 		if err := refreshForCLIDomain(ctx, cliDomainSlug, cliLoaders); err != nil {
 			fmt.Fprintf(eout, "%v\n", err)
-			os.Exit(1)
+			os.Exit(workflow.CLIExitCode(err))
 		}
 		var leafErr error
 		switch cliDomainSlug {
@@ -747,7 +747,7 @@ func main() {
 	case cliModeRun:
 		if err := refreshForCLIDomain(ctx, cliDomainSlug, cliLoaders); err != nil {
 			fmt.Fprintf(eout, "%v\n", err)
-			os.Exit(1)
+			os.Exit(workflow.CLIExitCode(err))
 		}
 		env := cliEnv{
 			ssmClients: ssmClients, ec2Clients: ec2Clients, s3Client: s3Client, newS3Client: newS3Client,

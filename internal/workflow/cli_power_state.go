@@ -235,6 +235,10 @@ func waitFailure(err error, instanceID string, want types.InstanceStateName) err
 	return classifyUnavailable(err)
 }
 
+// ClassifyUnavailable is classifyUnavailable for callers outside this package
+// (clasm's startup load, so an unreachable AWS there is exit 69 too).
+func ClassifyUnavailable(err error) error { return classifyUnavailable(err) }
+
 // classifyUnavailable marks an error that means AWS could not be reached (a
 // network or URL error) as DR-0014's exit 69; any other error is returned as it
 // is and stays exit 1.

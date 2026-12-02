@@ -3,6 +3,10 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -15,6 +19,7 @@ import (
 	"github.com/caltechlibrary/clasm/internal/awsclient"
 	"github.com/caltechlibrary/clasm/internal/config"
 	"github.com/caltechlibrary/clasm/internal/inventory"
+	"github.com/caltechlibrary/clasm/internal/workflow"
 )
 
 func TestClassifyCLIArgs_NoArgsFallsThroughToTUI(t *testing.T) {
@@ -1270,5 +1275,28 @@ func TestRunCLILeaf_RunRecipeHelpPrintsTheUsageAndExitsZero(t *testing.T) {
 	code := runCLILeaf(context.Background(), &out, &eout, "run-recipe", []string{"--help"}, cliEnv{})
 	if code != 0 || eout.Len() != 0 || !strings.Contains(out.String(), "# changes:") || !strings.Contains(out.String(), "Exit status") {
 		t.Errorf("want exit 0 and the recipe format on stdout; got %d\nstdout:\n%s\nstderr:\n%s", code, out.String(), eout.String())
+	}
+}
+
+// An unreachable AWS at startup is DR-0014's exit 69, not a generic 1: a script
+// can tell "try again later" from "this command is wrong". Any other load
+// failure stays 1, and success stays nil.
+func TestRefreshForCLIDomain_UnreachableAWSIsExit69(t *testing.T) {
+	dns := &url.Error{Op: "Get", URL: "https://s3.amazonaws.com/b", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", IsNotFound: true}}}
+	loaders := map[string]func(context.Context) error{
+		"s3":      func(context.Context) error { return fmt.Errorf("listing buckets: %w", dns) },
+		"compute": func(context.Context) error { return errors.New("AccessDenied") },
+		"iam":     func(context.Context) error { return nil },
+	}
+	if err := refreshForCLIDomain(context.Background(), "s3", loaders); workflow.CLIExitCode(err) != 69 {
+		t.Errorf("unreachable AWS: exit %d (err %v), want 69", workflow.CLIExitCode(err), err)
+	} else if !strings.Contains(err.Error(), "no such host") {
+		t.Errorf("the cause was lost: %v", err)
+	}
+	if err := refreshForCLIDomain(context.Background(), "compute", loaders); workflow.CLIExitCode(err) != 1 {
+		t.Errorf("an AWS error: exit %d, want 1", workflow.CLIExitCode(err))
+	}
+	if err := refreshForCLIDomain(context.Background(), "iam", loaders); err != nil {
+		t.Errorf("success: %v", err)
 	}
 }

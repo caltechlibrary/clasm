@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"sort"
 	"sync"
+	"syscall"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -80,7 +84,7 @@ func ListBuckets(ctx context.Context, client awsclient.S3API, newClient func(ctx
 }
 
 func enrichBucket(ctx context.Context, client awsclient.S3API, newClient func(ctx context.Context, region string) (awsclient.S3API, error), name string) (Bucket, error) {
-	region, err := bucketRegion(ctx, client, name)
+	region, err := retryTransient(ctx, func() (string, error) { return bucketRegion(ctx, client, name) })
 	if err != nil {
 		return Bucket{}, fmt.Errorf("%s: determining region: %w", name, err)
 	}
@@ -90,12 +94,12 @@ func enrichBucket(ctx context.Context, client awsclient.S3API, newClient func(ct
 		return Bucket{}, fmt.Errorf("%s: building client for region %s: %w", name, region, err)
 	}
 
-	staticWebsite, err := bucketHasStaticWebsite(ctx, regionClient, name)
+	staticWebsite, err := retryTransient(ctx, func() (bool, error) { return bucketHasStaticWebsite(ctx, regionClient, name) })
 	if err != nil {
 		return Bucket{}, fmt.Errorf("%s: checking static website configuration: %w", name, err)
 	}
 
-	purpose, err := bucketPurpose(ctx, regionClient, name)
+	purpose, err := retryTransient(ctx, func() (string, error) { return bucketPurpose(ctx, regionClient, name) })
 	if err != nil {
 		return Bucket{}, fmt.Errorf("%s: reading Purpose tag: %w", name, err)
 	}
@@ -151,4 +155,50 @@ func bucketPurpose(ctx context.Context, client awsclient.S3API, name string) (st
 func isS3ErrorCode(err error, code string) bool {
 	apiErr, ok := errors.AsType[smithy.APIError](err)
 	return ok && apiErr.ErrorCode() == code
+}
+
+// transientRetryDelays is the wait before each retry of a per-bucket call that
+// failed with a transient network error: one try, then one retry per entry.
+// A variable so a test can shorten it.
+var transientRetryDelays = []time.Duration{250 * time.Millisecond, 500 * time.Millisecond}
+
+// isTransientNetworkError reports whether err looks like a passing network
+// fault worth another try: a DNS lookup that did not resolve, a reset
+// connection, a truncated response, or a timeout. An answer from S3 itself
+// (AccessDenied, NoSuchBucket, ...) is definitive and never retried, and neither
+// is a cancelled context.
+func isTransientNetworkError(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return false
+	}
+	var dnsErr *net.DNSError
+	var netErr net.Error
+	switch {
+	case errors.As(err, &dnsErr):
+		return true
+	case errors.Is(err, syscall.ECONNRESET), errors.Is(err, io.ErrUnexpectedEOF):
+		return true
+	case errors.As(err, &netErr):
+		return netErr.Timeout()
+	}
+	return false
+}
+
+// retryTransient runs call, and runs it again after each of transientRetryDelays
+// while it fails with a transient network error. The wait ends early, with the
+// error already in hand, if ctx is done. Startup makes three calls per bucket for
+// every bucket in the account, so without this one DNS blip ended the whole run
+// (found 2026-10-19).
+func retryTransient[T any](ctx context.Context, call func() (T, error)) (T, error) {
+	for attempt := 0; ; attempt++ {
+		out, err := call()
+		if err == nil || !isTransientNetworkError(err) || attempt >= len(transientRetryDelays) {
+			return out, err
+		}
+		select {
+		case <-ctx.Done():
+			return out, err
+		case <-time.After(transientRetryDelays[attempt]):
+		}
+	}
 }

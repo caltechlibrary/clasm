@@ -141,7 +141,7 @@ Scope agreed 2026-12-02: a small release. In: the `~/.clasm` directory fix (done
     names the role to remove. The menu path's own comment calls this deliberate. Pre-checking the roles would make
     the two agree. Create Instance Profile likewise does not check that the default name (the role's name) is
     free until AWS says `EntityAlreadyExists`.
-  - **One transient lookup failure aborts startup.** Startup finds the region of each of the 75 buckets, and a
+  - **FIXED 2026-12-02 for v0.0.14: each per-bucket call (region, website, Purpose tag) is retried twice, after 250 ms and 500 ms, for network errors only (DNS, reset, timeout; `isTransientNetworkError`); an S3 answer such as AccessDenied is never retried and a cancelled context ends the wait. A bucket still failing after that fails the run as before, naming the bucket (nothing is dropped silently, per "fail loud"). An unreachable AWS at CLI startup is exit 69 now (`ClassifyUnavailable` in `refreshForCLIDomain`); the interactive startup is unchanged. RED first; the failure reproduced with the reported text. All four interactive-flow findings are done.** Original finding: **One transient lookup failure aborts startup.** Startup finds the region of each of the 75 buckets, and a
     single `GetBucketLocation` DNS failure (`no such host`, one bucket) ended the whole run with a one-line error;
     a re-run worked. Retry the lookup, or carry on without that bucket's region and say so. An unreachable AWS is
     also a candidate for exit 69 (DR-0014) at startup.

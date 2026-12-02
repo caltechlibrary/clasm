@@ -3,10 +3,14 @@ package inventory
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
 	"reflect"
 	"sort"
 	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -32,6 +36,11 @@ type fakeBucketsS3Client struct {
 
 	locationByBucket map[string]types.BucketLocationConstraint
 	locationErr      error
+	// locationErrSeq[bucket] is consumed one error per GetBucketLocation call
+	// for that bucket; once it is empty the call succeeds. locationCalls counts
+	// the calls per bucket.
+	locationErrSeq map[string][]error
+	locationCalls  map[string]int
 
 	region                string // "" for the control-plane client
 	websiteConfigured     map[string]bool
@@ -50,6 +59,20 @@ func (f *fakeBucketsS3Client) ListBuckets(ctx context.Context, params *s3.ListBu
 }
 
 func (f *fakeBucketsS3Client) GetBucketLocation(ctx context.Context, params *s3.GetBucketLocationInput, optFns ...func(*s3.Options)) (*s3.GetBucketLocationOutput, error) {
+	name := aws.ToString(params.Bucket)
+	f.mu.Lock()
+	if f.locationCalls == nil {
+		f.locationCalls = map[string]int{}
+	}
+	f.locationCalls[name]++
+	var seqErr error
+	if seq := f.locationErrSeq[name]; len(seq) > 0 {
+		seqErr, f.locationErrSeq[name] = seq[0], seq[1:]
+	}
+	f.mu.Unlock()
+	if seqErr != nil {
+		return nil, seqErr
+	}
 	if f.locationErr != nil {
 		return nil, f.locationErr
 	}
@@ -257,4 +280,136 @@ func TestListBuckets_PropagatesNewClientError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected an error")
 	}
+}
+
+// A single transient lookup failure (a DNS "no such host" on one of 75 buckets)
+// used to end the whole run with a one-line error; a re-run worked (found
+// 2026-10-19). The lookup is retried, a bounded number of times, for network
+// errors only.
+
+// dnsFailure is what the SDK surfaces for a lookup that did not resolve.
+func dnsFailure() error {
+	return &url.Error{Op: "Get", URL: "https://s3.amazonaws.com/b", Err: &net.OpError{Op: "dial", Err: &net.DNSError{Err: "no such host", Name: "s3.amazonaws.com", IsNotFound: true}}}
+}
+
+func noBackoff(t *testing.T) {
+	t.Helper()
+	saved := transientRetryDelays
+	transientRetryDelays = []time.Duration{0, 0}
+	t.Cleanup(func() { transientRetryDelays = saved })
+}
+
+func TestListBuckets_RetriesATransientLookupFailure(t *testing.T) {
+	noBackoff(t)
+	controlPlane := &fakeBucketsS3Client{
+		buckets:          []types.Bucket{{Name: aws.String("flaky")}, {Name: aws.String("fine")}},
+		locationByBucket: map[string]types.BucketLocationConstraint{"flaky": "us-west-2", "fine": "us-west-2"},
+		locationErrSeq:   map[string][]error{"flaky": {dnsFailure()}},
+	}
+	perRegion := map[string]*fakeBucketsS3Client{"us-west-2": {}}
+	got, err := ListBuckets(context.Background(), controlPlane, newBucketsClient(perRegion))
+	if err != nil {
+		t.Fatalf("one transient failure should not abort the listing: %v", err)
+	}
+	if len(got) != 2 || got[0].Name != "fine" || got[1].Name != "flaky" || got[1].Region != "us-west-2" {
+		t.Errorf("got %+v, want both buckets with their regions", got)
+	}
+	if controlPlane.locationCalls["flaky"] != 2 || controlPlane.locationCalls["fine"] != 1 {
+		t.Errorf("calls = %v, want flaky retried once and fine not at all", controlPlane.locationCalls)
+	}
+}
+
+func TestListBuckets_GivesUpAfterTheRetriesAndNamesTheBucket(t *testing.T) {
+	noBackoff(t)
+	controlPlane := &fakeBucketsS3Client{
+		buckets:        []types.Bucket{{Name: aws.String("down")}},
+		locationErrSeq: map[string][]error{"down": {dnsFailure(), dnsFailure(), dnsFailure(), dnsFailure(), dnsFailure()}},
+	}
+	_, err := ListBuckets(context.Background(), controlPlane, newBucketsClient(nil))
+	if err == nil || !containsAll(err.Error(), "down", "no such host") {
+		t.Fatalf("want an error naming the bucket and the cause, got %v", err)
+	}
+	if got := controlPlane.locationCalls["down"]; got != 3 {
+		t.Errorf("GetBucketLocation was called %d times, want 3 (one try and two retries)", got)
+	}
+}
+
+func TestListBuckets_DoesNotRetryADefinitiveAnswer(t *testing.T) {
+	noBackoff(t)
+	controlPlane := &fakeBucketsS3Client{
+		buckets:        []types.Bucket{{Name: aws.String("locked")}},
+		locationErrSeq: map[string][]error{"locked": {awsAPIError("AccessDenied")}},
+	}
+	if _, err := ListBuckets(context.Background(), controlPlane, newBucketsClient(nil)); err == nil {
+		t.Fatal("expected the AccessDenied error")
+	}
+	if got := controlPlane.locationCalls["locked"]; got != 1 {
+		t.Errorf("an API error was retried: %d calls, want 1", got)
+	}
+}
+
+func TestListBuckets_ARetryWaitEndsWhenTheContextIsCancelled(t *testing.T) {
+	saved := transientRetryDelays
+	transientRetryDelays = []time.Duration{time.Hour}
+	t.Cleanup(func() { transientRetryDelays = saved })
+	controlPlane := &fakeBucketsS3Client{
+		buckets:        []types.Bucket{{Name: aws.String("down")}},
+		locationErrSeq: map[string][]error{"down": {dnsFailure(), dnsFailure()}},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan error, 1)
+	go func() { _, err := ListBuckets(ctx, controlPlane, newBucketsClient(nil)); done <- err }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Error("expected an error")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the retry wait ignored the cancelled context")
+	}
+}
+
+func TestIsTransientNetworkError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"dns no such host":   {dnsFailure(), true},
+		"connection reset":   {&url.Error{Op: "Get", Err: &net.OpError{Op: "read", Err: syscall.ECONNRESET}}, true},
+		"timeout":            {&url.Error{Op: "Get", Err: timeoutError{}}, true},
+		"api access denied":  {awsAPIError("AccessDenied"), false},
+		"api no such bucket": {awsAPIError("NoSuchBucket"), false},
+		"cancelled":          {context.Canceled, false},
+		"plain":              {errors.New("boom"), false},
+		"nil":                {nil, false},
+	} {
+		if got := isTransientNetworkError(tc.err); got != tc.want {
+			t.Errorf("%s: isTransientNetworkError = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+type timeoutError struct{}
+
+func (timeoutError) Error() string   { return "i/o timeout" }
+func (timeoutError) Timeout() bool   { return true }
+func (timeoutError) Temporary() bool { return true }
+
+func containsAll(s string, parts ...string) bool {
+	for _, p := range parts {
+		if !contains(s, p) {
+			return false
+		}
+	}
+	return true
+}
+
+func contains(s, sub string) bool {
+	for i := 0; i+len(sub) <= len(s); i++ {
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
+	}
+	return false
 }
