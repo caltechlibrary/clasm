@@ -16,6 +16,14 @@ const (
 
 {app_name} [OPTIONS]
 
+{app_name} DOMAIN [ACTION [ARGUMENTS...]]
+
+{app_name} help [TOPIC]
+
+{app_name} version
+
+{app_name} license
+
 # DESCRIPTION
 
 {app_name} is an interactive command line tool for administering AWS EC2
@@ -57,7 +65,8 @@ currently support it.
 
 -config
 : path to clasm' own YAML config file (regions, etc.); defaults to
-~/.clasm. AWS credentials and profile selection are never read from
+~/.clasm. A directory at that path (an older installer left an empty one)
+is treated as no config file, with a warning. AWS credentials and profile selection are never read from
 here -- they remain the AWS SDK's responsibility via its standard
 chain (~/.aws/credentials, ~/.aws/config, environment variables, SSO)
 
@@ -65,8 +74,12 @@ chain (~/.aws/credentials, ~/.aws/config, environment variables, SSO)
 : write a JSONL debug log of every AWS SDK call to
 ./clasm-debug-\<timestamp\>.jsonl in the current directory
 
--help
-: display help
+-help [TOPIC]
+: display help, or the page of one topic: a domain (for example
+  {app_name} -help iam) or a concept. The words help,
+  version and license are reserved and mean -help, -version and -license:
+  {app_name} help iam is the same as {app_name} -help iam. An unknown topic
+  is a usage error that lists the valid ones
 
 -license
 : display license

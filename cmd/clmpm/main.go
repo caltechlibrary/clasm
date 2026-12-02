@@ -128,7 +128,9 @@ const helpText = `%{app_name}(1) user manual | version {version} {release_hash}
 
 {app_name} VERB [-text|-json] \[OPTIONS\] [ARGUMENTS]
 
-{app_name} -help | -version | -license
+{app_name} help [TOPIC] | version | license
+
+{app_name} -help [TOPIC] | -version | -license
 
 # DESCRIPTION
 
@@ -332,8 +334,12 @@ run-recipe [-apply] [-from STEP] [-confirm] VM RECIPE-DIR [NAME=value]...
 : Override what is otherwise taken from the configuration file or found on the
   VM.
 
--help, -version, -license
-: Show this help, the version or the license.
+-help [TOPIC], -version, -license
+: Show this help, the page of one verb or topic ({app_name} -help restore-sql),
+  the version or the license. The words help, version and license are reserved
+  and mean the same as the flags: {app_name} help restore-sql is the same as
+  {app_name} -help restore-sql. An unknown topic is a usage error (exit 2) that
+  lists the valid ones.
 
 # SIZING A VIRTUAL MACHINE
 
@@ -482,16 +488,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		fmt.Fprintf(stderr, "%s: a verb is required\n\n%s\n", appName, verbList)
 		return exitUsage
 	}
-	switch args[0] {
-	case "-help", "--help", "-h", "help":
-		fmt.Fprintf(stdout, "%s\n", clasm.FmtHelp(helpText, appName, clasm.Version, clasm.ReleaseDate, clasm.ReleaseHash))
-		return exitOK
-	case "-version", "--version":
-		fmt.Fprintf(stdout, "%s %s %s\n", appName, clasm.Version, clasm.ReleaseHash)
-		return exitOK
-	case "-license", "--license":
-		fmt.Fprintf(stdout, "%s\n", clasm.LicenseText)
-		return exitOK
+	// -help, -version and -license, their double-dash forms and -h, and the reserved words
+	// help, version and license, answer here; `help TOPIC` prints a verb's or a concept's page.
+	if handled, code := infoCommand(appName, args, stdout, stderr); handled {
+		return code
 	}
 	verb, rest := args[0], args[1:]
 	h, ok := verbs[verb]

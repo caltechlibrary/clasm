@@ -33,9 +33,7 @@ var (
 
 func main() {
 	appName := path.Base(os.Args[0])
-	helpText := clasm.ClasmHelpText
-	version, releaseDate, releaseHash, licenseText := clasm.Version, clasm.ReleaseDate, clasm.ReleaseHash, clasm.LicenseText
-	fmtHelp := clasm.FmtHelp
+	version := clasm.Version
 
 	// Standard Options
 	flag.BoolVar(&showHelp, "help", false, "display help")
@@ -49,17 +47,10 @@ func main() {
 	out := os.Stdout
 	eout := os.Stderr
 
-	if showHelp {
-		fmt.Fprintf(out, "%s\n", fmtHelp(helpText, appName, version, releaseDate, releaseHash))
-		os.Exit(0)
-	}
-	if showLicense {
-		fmt.Fprintf(out, "%s\n", licenseText)
-		os.Exit(0)
-	}
-	if showVersion {
-		fmt.Fprintf(out, "%s %s %s\n", appName, version, releaseHash)
-		os.Exit(0)
+	// -help, -license and -version, and their word forms help, version and license
+	// (reserved in every tool we build), answer before anything else is set up.
+	if handled, code := infoCommand(appName, clasm.InfoFlags{Help: showHelp, License: showLicense, Version: showVersion}, flag.Args(), out, eout); handled {
+		os.Exit(code)
 	}
 
 	// Resolve any `<domain-slug> [<leaf-slug> [args...]]` path (PLAN.md

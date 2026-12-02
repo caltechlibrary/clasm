@@ -246,16 +246,18 @@ This is the only IAM action that creates new permissions from
 scratch, and it's deliberately template-only, not free-form policy
 authoring. **Create Instance Profile** wraps a role in an instance
 profile (named after the role by default, tagged DLD-owned) so it can be put
-on an instance. **Attach/Detach Policy to/from Role**, **Remove Role from
+on an instance; a name already in use is refused, and another asked for,
+before you are asked to confirm. **Attach/Detach Policy to/from Role**, **Remove Role from
 Instance Profile**, **Delete Instance Profile**, and **Delete Role** are
 all scoped to DLD-owned roles and instance profiles only. **Remove Role
 from Instance Profile** picks a role, then which of the instance
 profiles it currently belongs to should drop it -- the membership
 counterpart to Compute's "Associate/replace IAM instance profile," which
 works from the instance side. **Delete Instance Profile** deletes a
-DLD-owned profile after a simple yes/no confirmation -- AWS itself
-refuses the delete while a role is still attached, so remove the role
-first. **Delete Role** is gated behind type-to-confirm and cascades to
+DLD-owned profile after a simple yes/no confirmation -- but first it
+checks the profile, and if a role is still in it clasm refuses, before
+asking anything, and names the role to remove first (the same words as
+`iam delete-instance-profile`). **Delete Role** is gated behind type-to-confirm and cascades to
 the role's own dedicated policy (if created by a template and unused
 elsewhere) -- the most destructive
 action in this menu, which is why it's last. clasm never creates,
@@ -391,7 +393,9 @@ outbound HTTPS or not, and refuses one that does not. See `DESIGN.md`,
 
 `-config <path>`
 : path to clasm' own YAML config file (regions, backup directory rules,
-  Origin tag config); defaults to `~/.clasm`. AWS credentials are never
+  Origin tag config); defaults to `~/.clasm`. A directory at that path is
+  treated as no config file, with a warning (see "Configuration"). AWS
+  credentials are never
   read from here -- they remain the AWS SDK's responsibility. Can also
   be viewed/edited from within clasm itself via the Configuration domain.
 
@@ -401,8 +405,11 @@ outbound HTTPS or not, and refuses one that does not. See `DESIGN.md`,
   diagnosing an unexpected AWS error, check this log first -- every
   entry has the exact API call, region, and either its output or error.
 
-`-help`, `-license`, `-version`
-: standard informational flags.
+`-help [TOPIC]`, `-license`, `-version`
+: standard informational flags. Each has a word form, which is the same thing:
+  `clasm help`, `clasm license` and `clasm version`. `help` takes one optional
+  topic, the page of one domain or concept (see "Getting Help"); `license` and
+  `version` take no argument.
 
 ## Non-interactive (CLI) Usage
 
@@ -423,8 +430,9 @@ needs a human watching it:
 - `clasm <domain> <action> <arg1> <arg2> ...>` -- runs the action
   non-interactively: no prompts, no confirmation, and a real process
   exit status (0 success, 1 the action itself failed, 2 a usage error --
-  an unrecognized domain/action name or the wrong number of arguments; the
-  Compute power-state forms also use 69 for an AWS that cannot be reached).
+  an unrecognized domain/action name or the wrong number of arguments; 69
+  for an AWS that cannot be reached, whether while the form loads its data at
+  startup or, for the Compute power-state forms, while it runs).
   Safe to use in an unattended job: a mistyped invocation fails
   immediately with a clear message rather than hanging, waiting for
   input from a terminal that isn't there.
@@ -1206,7 +1214,12 @@ left without a data stream.
 
 An optional YAML file for clasm' own operational settings -- never AWS
 credentials or profile selection. Can be viewed and edited from within
-clasm itself (Configuration domain, above), or hand-edited directly:
+clasm itself (Configuration domain, above), or hand-edited directly. It is a
+file: a **directory** at `~/.clasm` (installers before v0.0.14 left an empty one
+behind, which made every command fail with "is a directory") is treated as no
+config file, with one warning on standard error at startup; remove it with
+`rmdir ~/.clasm`. **Save** in the Configuration domain replaces an empty directory
+with the file, and never removes one that holds anything.
 
 ~~~yaml
 config_version: 2
@@ -1294,6 +1307,31 @@ See `DESIGN.md`, "Configuration" for the full schema and
 validation behavior.
 
 ## Getting Help
+
+`clasm help` (the same as `clasm -help`) prints the manual page of clasm, as
+`man clasm` would. `clasm help TOPIC` prints the page of one topic, and the same
+pages are installed as man pages:
+
+| Page | Topic | What it covers |
+|---|---|---|
+| `clasm-compute(1)` | `compute` | EC2 instances, AMIs and launch templates |
+| `clasm-key-management(1)` | `key-management` | SSH key pairs |
+| `clasm-s3(1)` | `s3` | buckets, static websites, lifecycle policies |
+| `clasm-tag-management(1)` | `tag-management` | tags on every resource kind |
+| `clasm-iam(1)` | `iam` | roles, instance profiles and policies |
+| `clasm-rdm-backup-and-restore(1)` | `rdm-backup-and-restore` | the SQL and OpenSearch backup, restore and index-health lifecycle |
+| `clasm-rdm-migration(1)` | `rdm-migration` | running an upgrade recipe |
+| `clasm-configuration(1)` | `configuration` | `~/.clasm` |
+| `clasm-cli(7)` | `cli` | running clasm without the menus |
+| `clasm-exit-codes(7)` | `exit-codes` | the exit status of the command-line forms |
+
+An unknown topic is a usage error (exit 2) that lists the valid ones. `help`,
+`version` and `license` are reserved words, in clasm and in clmpm: no domain,
+action or verb is named one.
+
+`clmpm help` works the same way, with a page for every verb (`clmpm help
+restore-sql`, which is also the man page `clmpm-restore-sql(1)`) and the concept
+pages `verbs`, `restore`, `preflight`, `sizing` and `exit-codes` (section 7).
 
 File an issue at
 <https://github.com/caltechlibrary/clasm/issues>.

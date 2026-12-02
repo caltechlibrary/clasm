@@ -1,6 +1,6 @@
-%clasm(1) user manual | version 0.0.13 8db0552
+%clasm(1) user manual | version 0.0.14 34d7635
 % R. S. Doiel
-% 2026-11-20
+% 2026-12-02
 
 # NAME
 
@@ -9,6 +9,14 @@ clasm
 # SYNOPSIS
 
 clasm [OPTIONS]
+
+clasm DOMAIN [ACTION [ARGUMENTS...]]
+
+clasm help [TOPIC]
+
+clasm version
+
+clasm license
 
 # DESCRIPTION
 
@@ -51,7 +59,8 @@ currently support it.
 
 -config
 : path to clasm' own YAML config file (regions, etc.); defaults to
-~/.clasm. AWS credentials and profile selection are never read from
+~/.clasm. A directory at that path (an older installer left an empty one)
+is treated as no config file, with a warning. AWS credentials and profile selection are never read from
 here -- they remain the AWS SDK's responsibility via its standard
 chain (~/.aws/credentials, ~/.aws/config, environment variables, SSO)
 
@@ -59,8 +68,12 @@ chain (~/.aws/credentials, ~/.aws/config, environment variables, SSO)
 : write a JSONL debug log of every AWS SDK call to
 ./clasm-debug-\<timestamp\>.jsonl in the current directory
 
--help
-: display help
+-help [TOPIC]
+: display help, or the page of one topic: a domain (for example
+  clasm -help iam) or a concept. The words help,
+  version and license are reserved and mean -help, -version and -license:
+  clasm help iam is the same as clasm -help iam. An unknown topic
+  is a usage error that lists the valid ones
 
 -license
 : display license

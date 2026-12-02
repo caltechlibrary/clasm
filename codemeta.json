@@ -12,26 +12,27 @@
     }
   ],
   "dateCreated": "2026-06-30",
-  "dateModified": "2026-11-20",
-  "datePublished": "2026-11-20",
+  "dateModified": "2026-12-02",
+  "datePublished": "2026-12-02",
   "description": "Go TUI (clasm) with scriptable command-line support for administering Caltech Library DLD's AWS EC2 instances, AMIs, launch templates, and key pairs, plus S3 buckets and backup archives, IAM roles/instance profiles/policies, and Invenio RDM's own SQL/OpenSearch backup and restore lifecycle, with cross-resource tag management and cloud-init inspection.",
   "name": "clasm",
   "operatingSystem": [
     "POSIX"
   ],
   "programmingLanguage": [
-    "Go >= 1.26.5"
+    "Go >= 1.27.4"
   ],
   "softwareRequirements": [
-    "Go >= 1.26",
-    "Pandoc >= 3.9"
+    "Go >= 1.27.4",
+    "Pandoc >= 3.14"
   ],
   "softwareSuggestions": [
-    "GNU Make >= 3.8"
+    "GNU Make >= 3.8",
+    "CMTools >= 0.0.46"
   ],
-  "version": "0.0.13",
+  "version": "0.0.14",
   "developmentStatus": "active",
   "issueTracker": "https://github.com/caltechlibrary/clasm/issues",
-  "releaseNotes": "v0.0.13 adds the groundwork for rehearsing an Invenio RDM upgrade on a Multipass virtual machine and then on a test EC2 instance, and a runner for upgrade recipes.\n\n**clmpm** is a new companion program, **experimental** (its verbs and output may change before 1.0), that manages Multipass instances: launch from a cloud-init file, start, stop, clone, snapshot and delete (destructive verbs are a dry run until -confirm), fetch and verify the newest production SQL dump and OpenSearch snapshot from S3 (read-only), run pre-flight checks (mail suppressed, no production credentials, DataCite registration blocked, disk space, application stopped), restore the SQL dump and the OpenSearch snapshot into a VM, and check the RDM log indices afterwards (DR-0201, DR-0207). clasm and clmpm reach a host through one Executor interface with an SSM and a Multipass implementation, so the restore and health-check code is the same on both.\n\n**Upgrade recipes (DR-0202).** `clasm rdm-migration run-recipe` runs a directory of numbered NN_name.sh scripts on an instance over SSM, and `clmpm run-recipe` does the same on a Multipass VM. Each script declares its step name, what it changes (nothing, database, indices, host), a timeout, and optionally that it runs detached or as ubuntu. Without --apply the plan is printed and nothing runs. The run stops at the first failure and names the step to resume from with --from; parameters arrive as NAME=value; each step leaves one JSON line with its COUNT values. Exit codes follow the workspace table (a timed-out step is 69). Verified live on a Multipass VM and on a test EC2 instance.\n\n**staged (DR-0203).** The Environment tag has a fourth value, `staged`, protected like `production` everywhere production is: terminate, resize, remove AMI, the launch-template deletes, the stop gate, the log-conversion gate, and recipe steps that change the database or indices need --confirm. A Multipass VM is always treated as protected.\n\n**~/.clasm (DR-0206).** The file gains a `config_version` (now 2) that each program checks, a `host` kind on each rule (`aws` or `multipass`; no `host` means `aws`) and a `written_by` note. clasm reads only AWS rules and clmpm only Multipass rules. A program that finds a config_version newer than it understands refuses the file (exit 78) rather than dropping fields. Install this release on every machine that shares your ~/.clasm before adding a Multipass rule: a 0.0.12 binary ignores both new fields and would treat the rule as an AWS rule.\n\nThe 32-bit Raspberry Pi (Linux-armv7l) build is dropped (workspace DR-0018); 64-bit Raspberry Pi OS is covered by Linux-aarch64. The help text now lists all eight domains.",
+  "releaseNotes": "v0.0.14 is a small release: it fixes the installer defect behind a two-week backup outage, finishes the interactive-flow findings of 2026-10-19, and gives both programs a help system with a manual page for every topic.\n\n**The installer no longer breaks clasm (DR-0209).** The old installer left an empty `~/.clasm` directory behind, and clasm then failed every command with \"is a directory\" (on datawork, two weeks of failed backup archiving). `installer.sh` and `installer.ps1` are now maintained by hand: the shell installer unpacks into a scratch directory, leaves a `~/.clasm` config file alone and removes the empty directory an older installer left, and the PowerShell installer's checksum check, which could never pass, now works. clasm itself treats a directory at the config path as no config and says so once on standard error, and Configure's Save replaces an empty one. If an earlier install left `~/.clasm` as a directory, remove it with `rmdir ~/.clasm`.\n\n**Interactive flows (DR-0210).** Menu selects use the whole window (the Tag Management kind picker showed 8 of its 12 entries). Show all tags no longer repeats the ID for volumes, snapshots and network interfaces, and keeps the state in view. The Delete Instance Profile menu refuses, naming the role, before it asks for confirmation when a role is still in the profile, and Create Instance Profile refuses a name already in use before it asks. One transient network failure while finding the buckets' regions no longer aborts startup (each call is retried twice), and an unreachable AWS at command-line startup is now exit 69.\n\n**Help (DR-0211, DR-0212).** `help`, `version` and `license` are now reserved words that work like `-help`, `-version` and `-license` in both programs (`clasm help` is `clasm -help`), and `help TOPIC` prints one page: `clasm help iam`, `clasm help exit-codes`, `clmpm help restore-sql`, `clmpm help sizing`. An unknown topic is a usage error (exit 2) that lists the valid ones. Every page is a man page that ships with the release: one per clasm domain (`clasm-compute(1)` and so on), `clasm-cli(7)` and `clasm-exit-codes(7)`, one per clmpm verb, and `clmpm-verbs(7)`, `clmpm-restore(7)`, `clmpm-preflight(7)`, `clmpm-sizing(7)` and `clmpm-exit-codes(7)`. `clmpm -help` is also a full manual page now. The man pages are built with pandoc without smart typography, so `--apply` is no longer shown with an en dash. The toolchain is Go 1.27.4 and Pandoc 3.14.",
   "copyrightYear": 2026
 }

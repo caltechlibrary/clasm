@@ -1,6 +1,6 @@
-%clmpm(1) user manual | version 0.0.13 8db0552
+%clmpm(1) user manual | version 0.0.14 34d7635
 % R. S. Doiel
-% 2026-11-20
+% 2026-12-02
 
 # NAME
 
@@ -10,7 +10,9 @@ clmpm -- manage Multipass virtual machines for Invenio RDM rehearsals
 
 clmpm VERB [-text|-json] \[OPTIONS\] [ARGUMENTS]
 
-clmpm -help | -version | -license
+clmpm help [TOPIC] | version | license
+
+clmpm -help [TOPIC] | -version | -license
 
 # DESCRIPTION
 
@@ -214,8 +216,12 @@ run-recipe [-apply] [-from STEP] [-confirm] VM RECIPE-DIR [NAME=value]...
 : Override what is otherwise taken from the configuration file or found on the
   VM.
 
--help, -version, -license
-: Show this help, the version or the license.
+-help [TOPIC], -version, -license
+: Show this help, the page of one verb or topic (clmpm -help restore-sql),
+  the version or the license. The words help, version and license are reserved
+  and mean the same as the flags: clmpm help restore-sql is the same as
+  clmpm -help restore-sql. An unknown topic is a usage error (exit 2) that
+  lists the valid ones.
 
 # SIZING A VIRTUAL MACHINE
 

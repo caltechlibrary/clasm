@@ -66,12 +66,13 @@ See `codemeta.json` (`releaseNotes`) and the GitHub release page for the notes o
 
 ## Software Requirements
 
-- Go >= 1.26
-- Pandoc >= 3.9
+- Go >= 1.27.4
+- Pandoc >= 3.14
 
 ### Software Suggestions
 
 - GNU Make >= 3.8
+- CMTools >= 0.0.46
 
 
 

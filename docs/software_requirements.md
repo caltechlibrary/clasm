@@ -11,7 +11,7 @@ This document lists the software dependencies for building and running
 
 ### 1. Go
 
-- **Version:** 1.26 or higher
+- **Version:** 1.27.4 or higher
 - **Purpose:** compiles the `clasm` binary
 - **Check:** `go version`
 - **Install:** https://go.dev/dl/
@@ -92,5 +92,5 @@ installed there -- not on the machine running `clasm`:
   (`installer.sh`, `installer.ps1`) are hand-maintained; `make generate`
   only sets their version
 - **GNU Make** >= 3.8 -- runs the Makefile targets above
-- **Pandoc** >= 3.9 -- builds the man page (`make man`) and, through the
+- **Pandoc** >= 3.14 -- builds the man page (`make man`) and, through the
   shared `caltechlibrary/workflows` scripts, the documentation site

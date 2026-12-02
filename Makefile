@@ -18,7 +18,12 @@ MAN_PAGES_1 = $(shell ls -1 docs/*.1.md | sed -E 's|docs/||; s/.1.md/.1/g')
 
 #MAN_PAGES_3 = $(shell ls -1 *.3.md | sed -E 's/.3.md/.3/g')
 
-#MAN_PAGES_7 = $(shell ls -1 *.7.md | sed -E 's/.7.md/.7/g')
+# Section 7 pages are the concept pages (clasm-cli.7, clasm-exit-codes.7, clmpm-sizing.7 ...).
+MAN_PAGES_7 = $(shell ls -1 docs/*.7.md | sed -E 's|docs/||; s/.7.md/.7/g')
+
+# help/ holds the topic pages (clasm help TOPIC): pandoc man-page source embedded in
+# the programs. 'make build' writes each one to docs/ and man/ through the program.
+HELP_SOURCES = $(wildcard help/*.md)
 
 DOCS = $(shell ls -1 docs/*.?.md)
 
@@ -49,7 +54,8 @@ endif
 # by `make generate`, so the version and release hash change only when that is
 # asked for (the release target does), and `make; make install` leaves the
 # committed files alone. The installers are hand-maintained; see installer-version.
-build: $(PROGRAMS) man
+build: $(PROGRAMS)
+	@$(MAKE) --no-print-directory man
 
 # generate runs cmt over codemeta.json. Run it when the version, the release
 # notes or the metadata change, and before a release; a plain `make` leaves the
@@ -63,28 +69,29 @@ version.go: .FORCE
 hash: .FORCE
 	git log --pretty=format:'%h' -n 1
 
-man: $(MAN_PAGES_1) # $(MAN_PAGES_3) $(MAN_PAGES_7)
+man: $(MAN_PAGES_1) $(MAN_PAGES_7) # $(MAN_PAGES_3)
 
 $(MAN_PAGES_1): .FORCE
 	mkdir -p man/man1
-	pandoc docs/$@.md --from markdown --to man -s >man/man1/$@
+	pandoc docs/$@.md --from markdown-smart --to man -s >man/man1/$@
 
 $(MAN_PAGES_3): .FORCE
 	mkdir -p man/man3
-	pandoc docs/$@.md --from markdown --to man -s >man/man3/$@
+	pandoc docs/$@.md --from markdown-smart --to man -s >man/man3/$@
 
 $(MAN_PAGES_7): .FORCE
 	mkdir -p man/man7
-	pandoc docs/$@.md --from markdown --to man -s >man/man7/$@
+	pandoc docs/$@.md --from markdown-smart --to man -s >man/man7/$@
 
-$(PROGRAMS): $(PACKAGE)
+$(PROGRAMS): $(PACKAGE) $(HELP_SOURCES)
 	@mkdir -p bin
 	go build -o "bin/$@$(EXT)" cmd/$@/*.go
 	@./bin/$@ -help >docs/$@.1.md
+	@for F in help/$@-*.md; do B=$$(basename $$F .md); REST=$${B#$@-}; NAME=$${REST%.*}; SEC=$${REST##*.}; ./bin/$@ help $$NAME >docs/$@-$$NAME.$$SEC.md || exit 1; done
 
 $(MAN_PAGES): .FORCE
 	mkdir -p man/man1
-	pandoc docs/$@.md --from markdown --to man -s >man/man1/$@
+	pandoc docs/$@.md --from markdown-smart --to man -s >man/man1/$@
 
 CITATION.cff: .FORCE
 	cmt codemeta.json CITATION.cff
