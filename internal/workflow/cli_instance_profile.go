@@ -2,6 +2,7 @@ package workflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -203,12 +204,43 @@ func CreateInstanceProfile(ctx context.Context, w io.Writer, client awsclient.IA
 	return createIAMInstanceProfileConfirmed(ctx, w, client, originTag, role.Name, nil, nil)
 }
 
+// instanceProfileExists reports whether an instance profile named name exists.
+// IAM's NoSuchEntity means it does not; any other error is returned, since a
+// name that could not be checked is not known to be free.
+func instanceProfileExists(ctx context.Context, client awsclient.IAMAPI, name string) (bool, error) {
+	ctx, cancel := withCallTimeout(ctx)
+	defer cancel()
+	if _, err := client.GetInstanceProfile(ctx, &iam.GetInstanceProfileInput{InstanceProfileName: aws.String(name)}); err != nil {
+		var nse *iamtypes.NoSuchEntityException
+		if errors.As(err, &nse) {
+			return false, nil
+		}
+		return false, fmt.Errorf("checking whether instance profile %q exists: %w", name, err)
+	}
+	return true, nil
+}
+
 // createIAMInstanceProfileConfirmed is CreateInstanceProfile's testable core once a
 // role is picked (the picker is a real bubbletea program and cannot be pipe-tested).
 func createIAMInstanceProfileConfirmed(ctx context.Context, w io.Writer, client awsclient.IAMAPI, originTag config.OriginTagConfig, roleName string, input io.Reader, output io.Writer) error {
-	profileName, err := ui.Prompt("New instance profile name", ui.WithDefault(roleName), ui.WithValidator(requireNonEmpty), ui.WithIO(input, output))
-	if err != nil {
-		return cancelledIsNil(w, err)
+	// The default name is the role's own, the one most likely to be taken already,
+	// so a name in use is found and refused here, before anything is confirmed,
+	// instead of as AWS's raw EntityAlreadyExists after the yes.
+	var profileName string
+	for {
+		name, err := ui.Prompt("New instance profile name", ui.WithDefault(roleName), ui.WithValidator(requireNonEmpty), ui.WithIO(input, output))
+		if err != nil {
+			return cancelledIsNil(w, err)
+		}
+		taken, err := instanceProfileExists(ctx, client, name)
+		if err != nil {
+			return err
+		}
+		if !taken {
+			profileName = name
+			break
+		}
+		fmt.Fprintf(w, "invalid input: an instance profile named %q already exists -- choose a different name\n", name)
 	}
 	ok, err := Confirm(fmt.Sprintf("Create instance profile %q with role %q?", profileName, roleName), WithConfirmIO(input, output))
 	if err != nil {

@@ -28,12 +28,16 @@ type fakeIAMClient struct {
 	// ListInstanceProfiles/ListRoles call returns IsTruncated=true plus
 	// a Marker, and a follow-up call with that Marker returns the
 	// "page2" fixture.
-	instanceProfilesPage2        []iamtypes.InstanceProfile
-	listInstanceProfilesErr      error
-	roles                        []iamtypes.Role
-	rolesPage2                   []iamtypes.Role
-	listRolesErr                 error
-	createInstanceProfileErr     error
+	instanceProfilesPage2    []iamtypes.InstanceProfile
+	listInstanceProfilesErr  error
+	roles                    []iamtypes.Role
+	rolesPage2               []iamtypes.Role
+	listRolesErr             error
+	createInstanceProfileErr error
+	// existingProfileNames, when non-nil, makes GetInstanceProfile answer
+	// NoSuchEntity for any name not in it. Nil keeps the older behaviour of
+	// answering with an empty profile for every name.
+	existingProfileNames         map[string]bool
 	createInstanceProfileErrOnce bool // if true, only the first CreateInstanceProfile call errors
 	createInstanceProfileCalls   int
 	addRoleToInstanceProfile     error
@@ -184,6 +188,9 @@ func (f *fakeIAMClient) GetRole(ctx context.Context, params *iam.GetRoleInput, o
 func (f *fakeIAMClient) GetInstanceProfile(ctx context.Context, params *iam.GetInstanceProfileInput, optFns ...func(*iam.Options)) (*iam.GetInstanceProfileOutput, error) {
 	if f.getInstanceProfileErr != nil {
 		return nil, f.getInstanceProfileErr
+	}
+	if f.existingProfileNames != nil && !f.existingProfileNames[aws.ToString(params.InstanceProfileName)] {
+		return nil, &iamtypes.NoSuchEntityException{Message: aws.String("Instance Profile " + aws.ToString(params.InstanceProfileName) + " cannot be found.")}
 	}
 	if f.getInstanceProfileOut != nil {
 		return f.getInstanceProfileOut, nil

@@ -297,7 +297,8 @@ func TestRunRemoveRoleFromInstanceProfileCLI_AWSFailureIsExitOne(t *testing.T) {
 
 func TestCreateIAMInstanceProfileConfirmed_TheNameDefaultsToTheRoleAndTheProfileIsTagged(t *testing.T) {
 	fake := roleExistsFake()
-	term, in, buf := newPipeEditor("\ny\n") // accept the default name, confirm
+	fake.existingProfileNames = map[string]bool{} // no profile exists yet
+	term, in, buf := newPipeEditor("\ny\n")       // accept the default name, confirm
 	if err := createIAMInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, "ec2-test-restore-role", in, buf); err != nil {
 		t.Fatalf("%v\n%s", err, buf.String())
 	}
@@ -312,12 +313,65 @@ func TestCreateIAMInstanceProfileConfirmed_TheNameDefaultsToTheRoleAndTheProfile
 
 func TestCreateIAMInstanceProfileConfirmed_DecliningCreatesNothing(t *testing.T) {
 	fake := roleExistsFake()
+	fake.existingProfileNames = map[string]bool{}
 	term, in, buf := newPipeEditor("my-profile\nn\n")
 	if err := createIAMInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, "ec2-test-restore-role", in, buf); err != nil {
 		t.Fatal(err)
 	}
 	if fake.lastCreateInstanceProfileInput != nil || !strings.Contains(buf.String(), "Cancelled") {
 		t.Errorf("declining must create nothing and say so:\n%s", buf.String())
+	}
+}
+
+// The menu used to take the name and the yes, and only then did AWS say the name
+// was taken, as a raw EntityAlreadyExists (found 2026-10-19). The default name is
+// the role's own, the one most likely to be taken, so the menu now looks the name
+// up first, says so, and asks for another before it asks to confirm anything.
+func TestCreateIAMInstanceProfileConfirmed_ATakenNameIsRefusedBeforeTheConfirm(t *testing.T) {
+	fake := roleExistsFake()
+	fake.existingProfileNames = map[string]bool{"ec2-test-restore-role": true}
+	term, in, buf := newPipeEditor("\nother-profile\ny\n") // default (taken), a free name, confirm
+	if err := createIAMInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, "ec2-test-restore-role", in, buf); err != nil {
+		t.Fatalf("%v\n%s", err, buf.String())
+	}
+	out := buf.String()
+	if !strings.Contains(out, `an instance profile named "ec2-test-restore-role" already exists`) {
+		t.Errorf("the taken name should be named and refused:\n%s", out)
+	}
+	if strings.Contains(out, "EntityAlreadyExists") {
+		t.Errorf("AWS's raw error should not be what the user sees:\n%s", out)
+	}
+	if strings.Contains(out, `Create instance profile "ec2-test-restore-role"`) {
+		t.Errorf("the taken name must not reach the confirmation:\n%s", out)
+	}
+	got := fake.lastCreateInstanceProfileInput
+	if got == nil || aws.ToString(got.InstanceProfileName) != "other-profile" || fake.createInstanceProfileCalls != 1 {
+		t.Errorf("want exactly one create, of other-profile: input=%+v calls=%d", got, fake.createInstanceProfileCalls)
+	}
+}
+
+// If the lookup itself fails, nothing is created and the error is shown.
+func TestCreateIAMInstanceProfileConfirmed_ALookupFailureCreatesNothing(t *testing.T) {
+	fake := roleExistsFake()
+	fake.getInstanceProfileErr = errors.New("AccessDenied: iam:GetInstanceProfile")
+	term, in, buf := newPipeEditor("my-profile\ny\n")
+	err := createIAMInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, "ec2-test-restore-role", in, buf)
+	if err == nil || !strings.Contains(err.Error(), "AccessDenied") {
+		t.Fatalf("want the lookup error, got %v", err)
+	}
+	if fake.lastCreateInstanceProfileInput != nil {
+		t.Error("nothing may be created when the name could not be checked")
+	}
+}
+
+// The CLI form is for scripts and documents that a name in use is an error; it is
+// unchanged, and AWS's refusal still reaches it.
+func TestRunCreateInstanceProfileCLI_ATakenNameIsStillAnError(t *testing.T) {
+	fake := roleExistsFake()
+	fake.createInstanceProfileErr = &iamtypes.EntityAlreadyExistsException{Message: aws.String("already exists")}
+	_, err := createTaggedInstanceProfile(context.Background(), fake, deleteOrigin, "restore-profile", "ec2-test-restore-role")
+	if err == nil || !strings.Contains(err.Error(), "restore-profile") {
+		t.Fatalf("want an error naming the profile, got %v", err)
 	}
 }
 
