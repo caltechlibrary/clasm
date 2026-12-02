@@ -97,6 +97,20 @@ func RunDeleteIAMRoleCLI(ctx context.Context, w io.Writer, client awsclient.IAMA
 	return nil
 }
 
+// errInstanceProfileHoldsRoles is the refusal for deleting an instance profile
+// that still contains roles, or nil if it is empty. The CLI and the menu both
+// use it, so they refuse in the same words and before anything is asked.
+func errInstanceProfileHoldsRoles(name string, roles []IAMRoleRef) error {
+	if len(roles) == 0 {
+		return nil
+	}
+	names := make([]string, len(roles))
+	for i, r := range roles {
+		names[i] = r.Name
+	}
+	return fmt.Errorf("instance profile %q still contains role(s) %s -- remove each first (IAM domain, \"Remove role from instance profile\")", name, strings.Join(names, ", "))
+}
+
 // RunDeleteIAMInstanceProfileCLI is `clasm iam delete-instance-profile`, with
 // the same gate and the same order as RunDeleteIAMRoleCLI. A profile that still
 // holds a role is refused here, in the dry run too, instead of leaving AWS to
@@ -113,12 +127,8 @@ func RunDeleteIAMInstanceProfileCLI(ctx context.Context, w io.Writer, client aws
 	if err := inventory.RequireDLDOwned(detail.Tags, originTag, "instance profile", name); err != nil {
 		return err
 	}
-	if len(detail.Roles) > 0 {
-		names := make([]string, len(detail.Roles))
-		for i, r := range detail.Roles {
-			names[i] = r.Name
-		}
-		return fmt.Errorf("instance profile %q still contains role(s) %s -- remove each first (IAM domain, \"Remove role from instance profile\")", name, strings.Join(names, ", "))
+	if err := errInstanceProfileHoldsRoles(name, detail.Roles); err != nil {
+		return err
 	}
 
 	gate.Plan = []string{"delete instance profile " + name}

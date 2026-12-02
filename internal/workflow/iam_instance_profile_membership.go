@@ -41,10 +41,10 @@ func removeRoleFromInstanceProfile(ctx context.Context, client awsclient.IAMAPI,
 	return err
 }
 
-// deleteInstanceProfile wraps iam:DeleteInstanceProfile. AWS itself
-// refuses (DeleteConflict) if a role is still attached -- deliberately
-// not pre-checked client-side here, matching this project's "fail loud,
-// don't guess" convention.
+// deleteInstanceProfile wraps iam:DeleteInstanceProfile. It does not check for
+// attached roles itself (AWS would refuse with DeleteConflict); its callers do,
+// before they ask anything: deleteInstanceProfileConfirmed for the menu and
+// RunDeleteIAMInstanceProfileCLI for the CLI, with errInstanceProfileHoldsRoles.
 func deleteInstanceProfile(ctx context.Context, client awsclient.IAMAPI, profileName string) error {
 	_, err := client.DeleteInstanceProfile(ctx, &iam.DeleteInstanceProfileInput{InstanceProfileName: aws.String(profileName)})
 	return err
@@ -159,11 +159,21 @@ func deleteInstanceProfileWorkflow(ctx context.Context, w io.Writer, client awsc
 // testable core, once a profile is already resolved: defensively
 // re-checks RequireDLDOwned, gates behind a plain Confirm -- not
 // ConfirmDestructive, since deleting an unused instance profile is
-// low-stakes and AWS itself hard-refuses (DeleteConflict) if a role is
-// still attached, rather than clasm silently allowing a dangerous case
-// through -- then calls deleteInstanceProfile.
+// low-stakes -- then calls deleteInstanceProfile. Before asking anything it
+// looks the profile up and refuses if a role is still in it, naming the role,
+// exactly as `clasm iam delete-instance-profile` does (it used to leave that to
+// AWS's raw DeleteConflict, after the yes/no; AWS still refuses if a role is
+// added in between, and that error surfaces unchanged).
 func deleteInstanceProfileConfirmed(ctx context.Context, w io.Writer, client awsclient.IAMAPI, originTag config.OriginTagConfig, profile inventory.IAMInstanceProfileSummary, menuInput io.Reader, menuOutput io.Writer) error {
 	if err := inventory.RequireDLDOwned(profile.Tags, originTag, "instance profile", profile.Name); err != nil {
+		return err
+	}
+
+	detail, err := fetchIAMInstanceProfileDetail(ctx, client, profile.Name)
+	if err != nil {
+		return iamLookupError("instance profile", profile.Name, err)
+	}
+	if err := errInstanceProfileHoldsRoles(profile.Name, detail.Roles); err != nil {
 		return err
 	}
 

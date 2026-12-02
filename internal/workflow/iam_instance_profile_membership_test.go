@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -192,11 +193,10 @@ func TestDeleteInstanceProfileConfirmed_RequireDLDOwnedBlocksNonDLDProfile(t *te
 	}
 }
 
-// TestDeleteInstanceProfileConfirmed_PropagatesDeleteError confirms AWS's
-// own "still has a role attached" precondition (DeleteConflict) surfaces
-// verbatim -- this is deliberately not pre-checked client-side
-// (DECISIONS.md, "Delete Role: correct the wrong-remedy message, add the
-// missing instance-profile-membership actions").
+// TestDeleteInstanceProfileConfirmed_PropagatesDeleteError confirms an error
+// from DeleteInstanceProfile itself surfaces verbatim. The roles are checked
+// first now, but a role added between that check and the delete (or any other
+// refusal) still reaches the user as AWS said it.
 func TestDeleteInstanceProfileConfirmed_PropagatesDeleteError(t *testing.T) {
 	term, buf := newTermOnly()
 	fake := &fakeIAMClient{deleteInstanceProfileErr: errors.New("DeleteConflict: role still attached")}
@@ -209,5 +209,77 @@ func TestDeleteInstanceProfileConfirmed_PropagatesDeleteError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "DeleteConflict") {
 		t.Errorf("expected AWS's own precondition error to surface verbatim, got: %v", err)
+	}
+}
+
+// The menu path used to ask "Delete instance profile X?" for a profile that
+// still held a role, and only then show AWS's raw DeleteConflict, while
+// `clasm iam delete-instance-profile` refused first and named the role (found
+// 2026-10-19). Both now refuse before any prompt, in the same words.
+func TestDeleteInstanceProfileConfirmed_RefusesBeforeAskingWhenTheProfileHoldsARole(t *testing.T) {
+	term, buf := newTermOnly()
+	fake := dldProfileFake("restore-role", "other-role")
+	profile := inventory.IAMInstanceProfileSummary{Name: "restore-profile", Tags: map[string]string{"origin": "dld"}}
+
+	err := deleteInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, profile, newHuhAccessibleInput("y\n"), buf)
+	if err == nil {
+		t.Fatal("expected a refusal for a profile that still holds roles")
+	}
+	for _, want := range []string{"restore-profile", "restore-role", "other-role", "Remove role from instance profile"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal %q should mention %q", err.Error(), want)
+		}
+	}
+	if len(fake.lastDeleteInstanceProfileInputs) != 0 {
+		t.Error("DeleteInstanceProfile must not be called for a profile that holds a role")
+	}
+	if strings.Contains(buf.String(), "Delete instance profile restore-profile?") {
+		t.Errorf("the user was asked to confirm before the refusal:\n%s", buf.String())
+	}
+}
+
+// The menu and the CLI say exactly the same thing about the same profile.
+func TestDeleteInstanceProfile_MenuAndCLIRefuseInTheSameWords(t *testing.T) {
+	term, buf := newTermOnly()
+	profile := inventory.IAMInstanceProfileSummary{Name: "restore-profile", Tags: map[string]string{"origin": "dld"}}
+	menuErr := deleteInstanceProfileConfirmed(context.Background(), term, dldProfileFake("restore-role"), deleteOrigin, profile, newHuhAccessibleInput("y\n"), buf)
+
+	var out bytes.Buffer
+	cliErr := RunDeleteIAMInstanceProfileCLI(context.Background(), &out, dldProfileFake("restore-role"), deleteOrigin, "restore-profile", confirmsOf(""), false, failingReader{t}, &out)
+
+	if menuErr == nil || cliErr == nil {
+		t.Fatalf("both should refuse: menu=%v cli=%v", menuErr, cliErr)
+	}
+	if menuErr.Error() != cliErr.Error() {
+		t.Errorf("the two refusals differ:\n menu: %v\n  cli: %v", menuErr, cliErr)
+	}
+}
+
+// If the lookup itself fails, nothing is deleted and the user is not asked.
+func TestDeleteInstanceProfileConfirmed_ALookupFailureDeletesNothing(t *testing.T) {
+	term, buf := newTermOnly()
+	fake := &fakeIAMClient{getInstanceProfileErr: errors.New("AccessDenied: iam:GetInstanceProfile")}
+	profile := inventory.IAMInstanceProfileSummary{Name: "restore-profile", Tags: map[string]string{"origin": "dld"}}
+
+	err := deleteInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, profile, newHuhAccessibleInput("y\n"), buf)
+	if err == nil || !strings.Contains(err.Error(), "AccessDenied") {
+		t.Fatalf("want the lookup error, got %v", err)
+	}
+	if len(fake.lastDeleteInstanceProfileInputs) != 0 {
+		t.Error("nothing may be deleted when the profile could not be inspected")
+	}
+}
+
+// An empty profile is still deleted after the usual confirmation.
+func TestDeleteInstanceProfileConfirmed_AnEmptyProfileIsStillDeleted(t *testing.T) {
+	term, buf := newTermOnly()
+	fake := dldProfileFake()
+	profile := inventory.IAMInstanceProfileSummary{Name: "restore-profile", Tags: map[string]string{"origin": "dld"}}
+
+	if err := deleteInstanceProfileConfirmed(context.Background(), term, fake, deleteOrigin, profile, newHuhAccessibleInput("y\n"), buf); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(fake.lastDeleteInstanceProfileInputs) != 1 {
+		t.Errorf("want one DeleteInstanceProfile call, got %d", len(fake.lastDeleteInstanceProfileInputs))
 	}
 }

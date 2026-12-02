@@ -136,7 +136,7 @@ Scope agreed 2026-12-02: a small release. In: the `~/.clasm` directory fix (done
     (`vol-0d94… vol-0d94… (500 GiB gp2, in-…`) and the 40-character column then cuts off the state and the
     attachment (`in-use` or `available`). Drop the duplicated ID from the label and keep the state. Only volumes
     were looked at; check snapshots and network interfaces for the same.
-  - **Delete Instance Profile in the menu lets AWS refuse.** With a role still in the profile the menu asks yes/no
+  - **Delete Instance Profile half FIXED 2026-12-02 for v0.0.14: the menu now looks the profile up and refuses before the yes/no when a role is still in it, naming the role, in the same words as the CLI (shared `errInstanceProfileHoldsRoles`; a lookup failure deletes nothing; RED first). The Create Instance Profile half, the default name not checked as free until AWS says `EntityAlreadyExists`, is still open.** Original finding: **Delete Instance Profile in the menu lets AWS refuse.** With a role still in the profile the menu asks yes/no
     and then shows AWS's raw `DeleteConflict`, while `iam delete-instance-profile` refuses first (dry run too) and
     names the role to remove. The menu path's own comment calls this deliberate. Pre-checking the roles would make
     the two agree. Create Instance Profile likewise does not check that the default name (the role's name) is
