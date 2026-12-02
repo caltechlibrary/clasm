@@ -126,7 +126,7 @@ Scope agreed 2026-12-02: a small release. In: the `~/.clasm` directory fix (done
 ## Nice to have
 
 - [ ] **Findings from the 2026-10-19 hands-on pass of the interactive flows** (pre-release item 3), filed, none fixed:
-  - **Menu-style selects ignore the terminal height.** `pickComparable` (`internal/workflow/domain_menu.go`) gives
+  - **FIXED 2026-12-02 for v0.0.14: the Menu-tier select has no fixed height now; huh sizes it to its content and `quitKeyGuard`'s window height shrinks it to fit, so 12 options show all 12 on a tall window and a long list fills the window and scrolls (`domain_menu_select_height_test.go`, RED first: 8 of 12 were visible on a 40-line terminal). Not seen on a real terminal from here: check the Tag Management kind picker and the bucket picker by eye.** Original finding: **Menu-style selects ignore the terminal height.** `pickComparable` (`internal/workflow/domain_menu.go`) gives
     any list of more than 10 options a fixed 10-row viewport (`maxUnboundedSelectHeight`), whatever the window.
     Tag Management's kind picker has 12 entries (All kinds plus 11 kinds), so on a normal window 4 sit out of view
     behind a scroll the user did not expect. The picker and list-view screens already window to the terminal.

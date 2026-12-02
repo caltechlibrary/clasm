@@ -206,19 +206,16 @@ func pickString(w io.Writer, title, description, hint string, options []string, 
 	return pickComparable(w, title, description, hint, options, func(s string) string { return s }, input, output)
 }
 
-// maxUnboundedSelectHeight caps a Menu-tier huh.Select's viewport once its
-// option list grows past this many rows. Left at huh's own zero value, a
-// Select sizes itself to fit every option with no scrolling at all (fine
-// for this package's usual fixed, hand-written lists of a handful of
-// entries) -- but promptBackupBucket's list is a live listing of every S3
-// bucket in the account, unbounded, and without a cap a large account's
-// bucket list would render taller than the terminal itself with no way to
-// scroll (unlike every Picker-tier tui.RunPicker screen, which always
-// windows to the terminal height for exactly this reason). Matches huh's
-// own defaultHeight (used when it auto-sizes an OptionsFunc-backed
-// Select), so a capped list looks the same as huh's own convention
-// elsewhere, not a new one.
-const maxUnboundedSelectHeight = 10
+// A Menu-tier select deliberately has no fixed height of its own. Left at huh's
+// zero value a Select sizes itself to show every option, and quitKeyGuard
+// (below) hands the form the real terminal height on the first
+// tea.WindowSizeMsg and on every resize, which huh applies by *shrinking* any
+// field that is taller than the window (Group.WithHeight). So a short list
+// shows everything, and a long one -- promptBackupBucket's live listing of
+// every S3 bucket in the account is unbounded -- fills the window and scrolls,
+// exactly as the Picker-tier screens do. A fixed cap (this used to be 10 rows)
+// only ever hid options on a tall terminal: Tag Management's 12-entry kind
+// picker showed 8 of them (found 2026-10-19).
 
 // pickComparable runs a Menu-tier huh.Select (DESIGN.md's full
 // conversion punch list) over a fixed list of comparable options,
@@ -228,23 +225,27 @@ const maxUnboundedSelectHeight = 10
 // production (interactive, real terminal) and supplied by tests for the
 // accessible-mode pipe path.
 func pickComparable[T comparable](w io.Writer, title, description, hint string, options []T, label func(T) string, input io.Reader, output io.Writer) (T, error) {
+	var picked T
+	field := newMenuSelect(title, description, options, label, &picked)
+
+	err := runMenuField(w, hint, field, input, output)
+	return picked, err
+}
+
+// newMenuSelect builds the Menu-tier huh.Select pickComparable runs. It is a
+// separate function so a test can render exactly the field a user sees.
+func newMenuSelect[T comparable](title, description string, options []T, label func(T) string, picked *T) *huh.Select[T] {
 	opts := make([]huh.Option[T], len(options))
 	for i, o := range options {
 		opts[i] = huh.NewOption(label(o), o)
 	}
 
-	var picked T
 	field := huh.NewSelect[T]().
 		Title(title).
 		Description(description).
 		Options(opts...).
-		Value(&picked)
-	if len(opts) > maxUnboundedSelectHeight {
-		field = field.Height(maxUnboundedSelectHeight)
-	}
-
-	err := runMenuField(w, hint, field, input, output)
-	return picked, err
+		Value(picked)
+	return field
 }
 
 // DomainActions bundles the domain-loop entry points RunDomainPicker
