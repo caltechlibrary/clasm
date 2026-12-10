@@ -419,6 +419,9 @@ func main() {
 		ConfigureWebsite: func(ctx context.Context) error {
 			return workflow.ConfigureBucketWebsite(ctx, out, newS3Client, s3State.buckets)
 		},
+		RestrictWebsiteAccess: func(ctx context.Context) error {
+			return workflow.ManageBucketAccess(ctx, out, newS3Client, s3State.buckets)
+		},
 		BrowseAndManageObjects: func(ctx context.Context) error {
 			return workflow.BrowseAndManageObjects(ctx, out, newS3Client, s3State.buckets)
 		},

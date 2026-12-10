@@ -17,6 +17,7 @@ func testS3Actions(refreshCalls *int) S3Actions {
 	return S3Actions{
 		CreateBucket:            noop,
 		ConfigureWebsite:        noop,
+		RestrictWebsiteAccess:   noop,
 		BrowseAndManageObjects:  noop,
 		ManageLifecyclePolicies: noop,
 		DeleteBucket:            noop,
@@ -76,13 +77,16 @@ func TestRunS3Menu_DispatchesEachActionByPosition(t *testing.T) {
 		{"3\n", "ConfigureWebsite", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
 			a.ConfigureWebsite = cancelingAction(calls, cancel)
 		}},
-		{"4\n", "BrowseAndManageObjects", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
+		{"4\n", "RestrictWebsiteAccess", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
+			a.RestrictWebsiteAccess = cancelingAction(calls, cancel)
+		}},
+		{"5\n", "BrowseAndManageObjects", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
 			a.BrowseAndManageObjects = cancelingAction(calls, cancel)
 		}},
-		{"5\n", "ManageLifecyclePolicies", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
+		{"6\n", "ManageLifecyclePolicies", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
 			a.ManageLifecyclePolicies = cancelingAction(calls, cancel)
 		}},
-		{"6\n", "DeleteBucket", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
+		{"7\n", "DeleteBucket", func(a *S3Actions, calls *int, cancel context.CancelFunc) {
 			a.DeleteBucket = cancelingAction(calls, cancel)
 		}},
 	}
@@ -296,8 +300,8 @@ func TestMapS3MenuPickerErr(t *testing.T) {
 }
 
 func TestS3MenuItems_NoBackToDomainPickerEntry(t *testing.T) {
-	if len(s3MenuItems) != 6 {
-		t.Fatalf("len(s3MenuItems) = %d, want 6 (no more \"Back to domain picker\" -- 'q' is the only way back now)", len(s3MenuItems))
+	if len(s3MenuItems) != 7 {
+		t.Fatalf("len(s3MenuItems) = %d, want 7 (no more \"Back to domain picker\" -- 'q' is the only way back now)", len(s3MenuItems))
 	}
 	for _, item := range s3MenuItems {
 		if item.action == nil {

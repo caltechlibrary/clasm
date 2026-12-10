@@ -212,7 +212,7 @@ func TestRunIAMMenuFromSlug(t *testing.T) {
 
 func TestS3AndTagMgmtMenuItems_CLISlugs(t *testing.T) {
 	wantS3 := map[string]string{
-		"Show Buckets": "show-buckets", "Create Bucket": "", "Configure Static Website Hosting": "",
+		"Show Buckets": "show-buckets", "Create Bucket": "", "Configure Static Website Hosting": "", "Restrict Website Access": "restrict-website-access",
 		"Browse & Manage Objects": "", "Manage Bucket Lifecycle Policies": "", "Delete Bucket": "",
 	}
 	for _, item := range s3MenuItems {

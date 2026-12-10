@@ -1300,3 +1300,31 @@ func TestRefreshForCLIDomain_UnreachableAWSIsExit69(t *testing.T) {
 		t.Errorf("success: %v", err)
 	}
 }
+
+func TestClassifyCLIArgs_RestrictWebsiteAccess(t *testing.T) {
+	mode, domain, leaf, leafArgs, err := classifyCLIArgs([]string{"s3", "restrict-website-access", "add", "b", "campus"})
+	if err != nil || mode != cliModeRun || domain != "s3" || leaf != "restrict-website-access" || len(leafArgs) != 3 {
+		t.Errorf("mode=%q domain=%q leaf=%q args=%v err=%v", mode, domain, leaf, leafArgs, err)
+	}
+}
+
+func TestRunCLILeaf_RestrictWebsiteAccess(t *testing.T) {
+	env := cliEnv{buckets: []inventory.Bucket{{Name: "b", Region: "us-west-2"}}}
+	var out, eout bytes.Buffer
+	for _, args := range [][]string{nil, {"open", "b"}, {"add", "b", "203.0.113.7/32"}, {"add", "--confirm", "x", "--label", "l", "b", "campus"}} {
+		out.Reset()
+		eout.Reset()
+		if code := runCLILeaf(context.Background(), &out, &eout, "restrict-website-access", args, env); code != 2 || !strings.Contains(eout.String(), "usage: clasm s3 restrict-website-access") && !strings.Contains(eout.String(), "does not match") {
+			t.Errorf("%v: want exit 2; code=%d err=%q", args, code, eout.String())
+		}
+	}
+	out.Reset()
+	eout.Reset()
+	if code := runCLILeaf(context.Background(), &out, &eout, "restrict-website-access", []string{"show", "no-such-bucket"}, env); code != 1 || !strings.Contains(eout.String(), "no bucket named") {
+		t.Errorf("unknown bucket: want exit 1; code=%d err=%q", code, eout.String())
+	}
+	out.Reset()
+	if code := runCLILeaf(context.Background(), &out, &eout, "restrict-website-access", []string{"--help"}, env); code != 0 || !strings.Contains(out.String(), "--relax-public-access-block") {
+		t.Errorf("help: code=%d out=%q", code, out.String())
+	}
+}

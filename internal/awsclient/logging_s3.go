@@ -142,3 +142,33 @@ func (w *loggingS3Client) DeleteObjects(ctx context.Context, params *s3.DeleteOb
 		return w.inner.DeleteObjects(ctx, params, optFns...)
 	})
 }
+
+func (w *loggingS3Client) GetBucketPolicy(ctx context.Context, params *s3.GetBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyOutput, error) {
+	return logAWSCall(w.dl, "S3.GetBucketPolicy", w.region, params, func() (*s3.GetBucketPolicyOutput, error) {
+		return w.inner.GetBucketPolicy(ctx, params, optFns...)
+	})
+}
+
+func (w *loggingS3Client) PutBucketPolicy(ctx context.Context, params *s3.PutBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.PutBucketPolicyOutput, error) {
+	return logAWSCall(w.dl, "S3.PutBucketPolicy", w.region, params, func() (*s3.PutBucketPolicyOutput, error) {
+		return w.inner.PutBucketPolicy(ctx, params, optFns...)
+	})
+}
+
+func (w *loggingS3Client) DeleteBucketPolicy(ctx context.Context, params *s3.DeleteBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.DeleteBucketPolicyOutput, error) {
+	return logAWSCall(w.dl, "S3.DeleteBucketPolicy", w.region, params, func() (*s3.DeleteBucketPolicyOutput, error) {
+		return w.inner.DeleteBucketPolicy(ctx, params, optFns...)
+	})
+}
+
+func (w *loggingS3Client) GetBucketPolicyStatus(ctx context.Context, params *s3.GetBucketPolicyStatusInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyStatusOutput, error) {
+	return logAWSCall(w.dl, "S3.GetBucketPolicyStatus", w.region, params, func() (*s3.GetBucketPolicyStatusOutput, error) {
+		return w.inner.GetBucketPolicyStatus(ctx, params, optFns...)
+	})
+}
+
+func (w *loggingS3Client) GetPublicAccessBlock(ctx context.Context, params *s3.GetPublicAccessBlockInput, optFns ...func(*s3.Options)) (*s3.GetPublicAccessBlockOutput, error) {
+	return logAWSCall(w.dl, "S3.GetPublicAccessBlock", w.region, params, func() (*s3.GetPublicAccessBlockOutput, error) {
+		return w.inner.GetPublicAccessBlock(ctx, params, optFns...)
+	})
+}

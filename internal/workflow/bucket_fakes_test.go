@@ -40,6 +40,10 @@ func (f *fakeS3Client) CreateBucket(ctx context.Context, params *s3.CreateBucket
 
 func (f *fakeS3Client) PutPublicAccessBlock(ctx context.Context, params *s3.PutPublicAccessBlockInput, optFns ...func(*s3.Options)) (*s3.PutPublicAccessBlockOutput, error) {
 	f.putPublicAccessBlockCalls = append(f.putPublicAccessBlockCalls, *params)
+	if params.PublicAccessBlockConfiguration != nil {
+		c := *params.PublicAccessBlockConfiguration
+		f.publicAccessBlock = &c
+	}
 	if f.putPublicAccessBlockErr != nil {
 		return nil, f.putPublicAccessBlockErr
 	}
@@ -237,4 +241,46 @@ func newRegionS3Client(byRegion map[string]awsclient.S3API) func(context.Context
 		}
 		return c, nil
 	}
+}
+
+func (f *fakeS3Client) GetBucketPolicy(ctx context.Context, params *s3.GetBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyOutput, error) {
+	if f.getBucketPolicyErr != nil {
+		return nil, f.getBucketPolicyErr
+	}
+	if f.policyDoc == "" {
+		return nil, awsAPIError("NoSuchBucketPolicy")
+	}
+	return &s3.GetBucketPolicyOutput{Policy: aws.String(f.policyDoc)}, nil
+}
+
+func (f *fakeS3Client) PutBucketPolicy(ctx context.Context, params *s3.PutBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.PutBucketPolicyOutput, error) {
+	f.putBucketPolicyCalls = append(f.putBucketPolicyCalls, *params)
+	if f.putBucketPolicyErr != nil {
+		return nil, f.putBucketPolicyErr
+	}
+	if f.rejectPolicyWhileBlocked && f.publicAccessBlock != nil && aws.ToBool(f.publicAccessBlock.BlockPublicPolicy) {
+		return nil, awsAPIError("AccessDenied")
+	}
+	f.policyDoc = aws.ToString(params.Policy)
+	return &s3.PutBucketPolicyOutput{}, nil
+}
+
+func (f *fakeS3Client) DeleteBucketPolicy(ctx context.Context, params *s3.DeleteBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.DeleteBucketPolicyOutput, error) {
+	f.deleteBucketPolicyCalls = append(f.deleteBucketPolicyCalls, *params)
+	f.policyDoc = ""
+	return &s3.DeleteBucketPolicyOutput{}, nil
+}
+
+func (f *fakeS3Client) GetBucketPolicyStatus(ctx context.Context, params *s3.GetBucketPolicyStatusInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyStatusOutput, error) {
+	return &s3.GetBucketPolicyStatusOutput{PolicyStatus: &types.PolicyStatus{IsPublic: aws.Bool(f.policyIsPublic)}}, nil
+}
+
+func (f *fakeS3Client) GetPublicAccessBlock(ctx context.Context, params *s3.GetPublicAccessBlockInput, optFns ...func(*s3.Options)) (*s3.GetPublicAccessBlockOutput, error) {
+	if f.getPublicAccessBlockErr != nil {
+		return nil, f.getPublicAccessBlockErr
+	}
+	if f.publicAccessBlock == nil {
+		return nil, awsAPIError("NoSuchPublicAccessBlockConfiguration")
+	}
+	return &s3.GetPublicAccessBlockOutput{PublicAccessBlockConfiguration: f.publicAccessBlock}, nil
 }

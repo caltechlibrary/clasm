@@ -59,6 +59,17 @@ type fakeS3Client struct {
 	listBucketsErr error
 	buckets        []types.Bucket
 
+	// Bucket policy and Public Access Block (restrict-website-access tests).
+	policyDoc                string // "" simulates NoSuchBucketPolicy
+	getBucketPolicyErr       error
+	putBucketPolicyErr       error
+	putBucketPolicyCalls     []s3.PutBucketPolicyInput
+	deleteBucketPolicyCalls  []s3.DeleteBucketPolicyInput
+	publicAccessBlock        *types.PublicAccessBlockConfiguration // nil simulates NoSuchPublicAccessBlockConfiguration
+	getPublicAccessBlockErr  error
+	rejectPolicyWhileBlocked bool // PutBucketPolicy fails AccessDenied while BlockPublicPolicy is on, as S3 does for a policy it counts as public
+	policyIsPublic           bool // GetBucketPolicyStatus's answer
+
 	putObjectErr   error
 	putObjectCalls []s3.PutObjectInput
 
