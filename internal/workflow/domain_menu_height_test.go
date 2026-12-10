@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 
 	"github.com/caltechlibrary/clasm/internal/tui"
 )
@@ -45,7 +45,7 @@ func TestQuitKeyGuard_WindowSizeMsgProducesFullTerminalHeight(t *testing.T) {
 		m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: termHeight})
 		guard = m.(*quitKeyGuard)
 
-		formLines := strings.Count(guard.View(), "\n") + 1
+		formLines := strings.Count(guard.View().Content, "\n") + 1
 		// +1 for the hint line runMenuField prints via a separate
 		// fmt.Fprintln before the form ever renders -- not part of the
 		// form's own View() output, so it's added here to get the true
@@ -70,7 +70,7 @@ func TestQuitKeyGuard_ShortContentStillFillsTheWindow(t *testing.T) {
 	m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	guard = m.(*quitKeyGuard)
 
-	lines := strings.Count(guard.View(), "\n") + 1
+	lines := strings.Count(guard.View().Content, "\n") + 1
 	if lines < 25 {
 		t.Errorf("rendered %d lines for a 2-option menu at terminal height 30, want it padded close to full height, not shrunk to content", lines)
 	}
@@ -86,5 +86,5 @@ func TestQuitKeyGuard_TinyTerminalDoesNotPanic(t *testing.T) {
 	guard := newTestGuard(t)
 	m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: 1})
 	guard = m.(*quitKeyGuard)
-	_ = guard.View()
+	_ = guard.View().Content
 }

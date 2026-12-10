@@ -99,46 +99,46 @@ func truncateVisible(s string, width int) string {
 // shared accent color (theme.go); the title renders in the same accent,
 // bold.
 func TopBorder(title string, inner int) string {
-	styledTitle := titleStyle.Render(title)
+	styledTitle := titleStyle().Render(title)
 	fill := inner - RuneLen(styledTitle)
-	corner := borderStyle.Render("┌")
-	endCorner := borderStyle.Render("┐")
+	corner := borderStyle().Render("┌")
+	endCorner := borderStyle().Render("┐")
 	if fill < 1 {
 		return corner + PadOrTruncate(styledTitle, inner) + endCorner + "\n"
 	}
-	return corner + styledTitle + borderStyle.Render(strings.Repeat("─", fill)) + endCorner + "\n"
+	return corner + styledTitle + borderStyle().Render(strings.Repeat("─", fill)) + endCorner + "\n"
 }
 
 // BottomBorder renders a box's bottom border.
 func BottomBorder(inner int) string {
-	return borderStyle.Render("└"+strings.Repeat("─", inner)+"┘") + "\n"
+	return borderStyle().Render("└"+strings.Repeat("─", inner)+"┘") + "\n"
 }
 
 // Divider renders a horizontal rule between two box sections.
 func Divider(inner int) string {
-	return borderStyle.Render("├"+strings.Repeat("─", inner)+"┤") + "\n"
+	return borderStyle().Render("├"+strings.Repeat("─", inner)+"┤") + "\n"
 }
 
 // SplitDivider renders the divider used above a two-column split (a
 // "┬" where the columns begin).
 func SplitDivider(leftW, rightW int) string {
-	return borderStyle.Render("├"+strings.Repeat("─", leftW+2)+"┬"+strings.Repeat("─", rightW+2)+"┤") + "\n"
+	return borderStyle().Render("├"+strings.Repeat("─", leftW+2)+"┬"+strings.Repeat("─", rightW+2)+"┤") + "\n"
 }
 
 // MergeDivider renders the divider used below a two-column split (a
 // "┴" where the columns end).
 func MergeDivider(leftW, rightW int) string {
-	return borderStyle.Render("├"+strings.Repeat("─", leftW+2)+"┴"+strings.Repeat("─", rightW+2)+"┤") + "\n"
+	return borderStyle().Render("├"+strings.Repeat("─", leftW+2)+"┴"+strings.Repeat("─", rightW+2)+"┤") + "\n"
 }
 
 // BoxLine renders one full-width row of box content.
 func BoxLine(content string, inner int) string {
-	side := borderStyle.Render("│")
+	side := borderStyle().Render("│")
 	return side + " " + PadOrTruncate(content, inner-2) + " " + side + "\n"
 }
 
 // BoxRow2 renders one row split into two side-by-side cells.
 func BoxRow2(left, right string, leftW, rightW int) string {
-	side := borderStyle.Render("│")
+	side := borderStyle().Render("│")
 	return side + " " + PadOrTruncate(left, leftW) + " " + side + " " + PadOrTruncate(right, rightW) + " " + side + "\n"
 }

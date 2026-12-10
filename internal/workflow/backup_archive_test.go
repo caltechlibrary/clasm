@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/huh/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm/types"
-	"github.com/charmbracelet/huh"
 
 	"github.com/caltechlibrary/clasm/internal/awsclient"
 	"github.com/caltechlibrary/clasm/internal/config"

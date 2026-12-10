@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 
 	"github.com/caltechlibrary/clasm/internal/tui"
 )
@@ -47,8 +47,8 @@ func TestMenuSelect_TallTerminalShowsEveryOptionOfAMidSizedList(t *testing.T) {
 	guard, labels := guardAround(t, 12)
 	m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	guard = m.(*quitKeyGuard)
-	if got := visible(guard.View(), labels); got != 12 {
-		t.Errorf("12 options at terminal height 40: %d visible, want all 12\n%s", got, guard.View())
+	if got := visible(guard.View().Content, labels); got != 12 {
+		t.Errorf("12 options at terminal height 40: %d visible, want all 12\n%s", got, guard.View().Content)
 	}
 }
 
@@ -58,7 +58,7 @@ func TestMenuSelect_LongListWindowsToTheTerminal(t *testing.T) {
 	guard, labels := guardAround(t, 75)
 	m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: 40})
 	guard = m.(*quitKeyGuard)
-	view := guard.View()
+	view := guard.View().Content
 	if got := visible(view, labels); got <= 10 {
 		t.Errorf("75 options at terminal height 40: only %d visible, want the window used (well over 10)", got)
 	}
@@ -73,7 +73,7 @@ func TestMenuSelect_ShortTerminalStillFits(t *testing.T) {
 		guard, labels := guardAround(t, 12)
 		m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: height})
 		guard = m.(*quitKeyGuard)
-		view := guard.View()
+		view := guard.View().Content
 		if total := strings.Count(view, "\n") + 1 + 1; total > height {
 			t.Errorf("terminal height %d: rendered %d lines (hint included), taller than the terminal\n%s", height, total, view)
 		}
@@ -88,7 +88,7 @@ func TestMenuSelect_ShortListShowsEverything(t *testing.T) {
 	guard, labels := guardAround(t, 4)
 	m, _ := guard.Update(tea.WindowSizeMsg{Width: 80, Height: 30})
 	guard = m.(*quitKeyGuard)
-	if got := visible(guard.View(), labels); got != 4 {
+	if got := visible(guard.View().Content, labels); got != 4 {
 		t.Errorf("4 options: %d visible, want 4", got)
 	}
 }

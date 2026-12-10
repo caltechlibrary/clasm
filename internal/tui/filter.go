@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // filterState is the shared "/"-triggered substring-filter behavior for
@@ -66,7 +66,7 @@ func (f *filterState) moveCursor(delta int) {
 // up/down/k/j move the cursor within the visible rows. Callers handle
 // every other key themselves (q/ctrl+c to quit, enter to select, ...)
 // before falling back to this for anything left over.
-func (f *filterState) handleIdleKey(msg tea.KeyMsg) {
+func (f *filterState) handleIdleKey(msg tea.KeyPressMsg) {
 	switch msg.String() {
 	case "up", "k":
 		f.moveCursor(-1)
@@ -89,22 +89,22 @@ func (f *filterState) handleIdleKey(msg tea.KeyMsg) {
 // (handleCommandLineKey). Deliberately does not special-case 'q'/ctrl+c
 // here: while typing filter text, every key including those is literal
 // input, matching that same precedent.
-func (f *filterState) handleFilterKey(msg tea.KeyMsg) {
-	switch msg.Type {
-	case tea.KeyEnter:
+func (f *filterState) handleFilterKey(msg tea.KeyPressMsg) {
+	switch msg.String() {
+	case "enter":
 		f.filtering = false
-	case tea.KeyEsc:
+	case "esc":
 		f.filtering = false
 		f.filter = ""
 		f.apply()
-	case tea.KeyBackspace:
+	case "backspace":
 		if len(f.filter) > 0 {
 			f.filter = f.filter[:len(f.filter)-1]
 			f.apply()
 		}
 	default:
-		if len(msg.Runes) > 0 {
-			f.filter += string(msg.Runes)
+		if msg.Text != "" {
+			f.filter += msg.Text
 			f.apply()
 		}
 	}

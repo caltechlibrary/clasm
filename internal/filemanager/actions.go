@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/caltechlibrary/clasm/internal/s3diff"
 )
@@ -116,7 +116,7 @@ func (m *Model) handleOpProgress(msg opProgressMsg) (tea.Model, tea.Cmd) {
 // (y/n), ConfirmDestructive (type the exact identifier, Enter to
 // submit), or a running/finished progress readout (any key dismisses
 // once done).
-func (m *Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleOverlayKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	o := m.overlay
 	key := msg.String()
 
@@ -156,8 +156,8 @@ func (m *Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				o.destructiveInput = o.destructiveInput[:len(o.destructiveInput)-1]
 			}
 		default:
-			if len(msg.Runes) > 0 {
-				o.destructiveInput += string(msg.Runes)
+			if msg.Text != "" {
+				o.destructiveInput += msg.Text
 			}
 		}
 		return m, nil

@@ -8,13 +8,15 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
-func key(r rune) tea.KeyMsg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} }
+func key(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
 
-func typeKey(t tea.KeyType) tea.KeyMsg { return tea.KeyMsg{Type: t} }
+func typeKey(c rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: c} }
+
+var ctrlC = tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 
 func waitFor(t *testing.T, tm *teatest.TestModel, want string) {
 	t.Helper()
@@ -89,7 +91,7 @@ func TestListView_QuitsOnQOrCtrlC(t *testing.T) {
 	m2 := NewListViewModel(testConfig([]string{"row1"}))
 	tm2 := teatest.NewTestModel(t, m2, teatest.WithInitialTermSize(80, 24))
 	waitFor(t, tm2, "row1")
-	tm2.Send(typeKey(tea.KeyCtrlC))
+	tm2.Send(ctrlC)
 	tm2.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
 }
 
@@ -155,7 +157,7 @@ func TestListView_EscClearsFilter(t *testing.T) {
 	}
 	waitForAll(t, tm, "banana", "/ban")
 
-	tm.Send(typeKey(tea.KeyEsc))
+	tm.Send(typeKey(tea.KeyEscape))
 	waitForAll(t, tm, "apple", "filter: none")
 
 	tm.Send(key('q'))
@@ -206,15 +208,15 @@ func TestListView_ScrollsPastAWindowfulWithArrowsOrJK(t *testing.T) {
 	m := NewListViewModel(testConfig(rows))
 	m.width, m.height = 80, 40 // windowHeight well under 100 rows either way
 
-	out := m.View()
+	out := m.View().Content
 	if !strings.Contains(out, "row-000") {
 		t.Fatalf("expected the first row visible initially, got:\n%s", out)
 	}
 
 	for range 99 {
-		m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		m.Update(typeKey(tea.KeyDown))
 	}
-	out = m.View()
+	out = m.View().Content
 	if !strings.Contains(out, "row-099") {
 		t.Errorf("expected the last row visible after scrolling all the way down, got:\n%s", out)
 	}
@@ -222,7 +224,7 @@ func TestListView_ScrollsPastAWindowfulWithArrowsOrJK(t *testing.T) {
 	for range 99 {
 		m.Update(key('k'))
 	}
-	out = m.View()
+	out = m.View().Content
 	if !strings.Contains(out, "row-000") {
 		t.Errorf("expected the first row visible again after scrolling all the way back up, got:\n%s", out)
 	}
@@ -233,7 +235,7 @@ func TestListView_ShowsScrollPositionIndicatorWhenRowsExceedWindow(t *testing.T)
 	m := NewListViewModel(testConfig(rows))
 	m.width, m.height = 80, 40
 
-	out := m.View()
+	out := m.View().Content
 	if !strings.Contains(out, "of 100") {
 		t.Errorf("expected a scroll-position indicator mentioning the total row count, got:\n%s", out)
 	}
@@ -258,14 +260,17 @@ func TestListView_NoScrollPositionIndicatorWhenEverythingFits(t *testing.T) {
 }
 
 func TestListView_CursorRowIsMarked(t *testing.T) {
+	// bubbletea v2 draws only the cells that changed, so the raw output
+	// stream no longer holds a contiguous "> beta" after the cursor moves;
+	// assert on the model's own view instead.
 	m := NewListViewModel(testConfig([]string{"alpha", "beta"}))
-	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
-
-	waitFor(t, tm, "> alpha")
-
-	tm.Send(typeKey(tea.KeyDown))
-	waitFor(t, tm, "> beta")
-
-	tm.Send(key('q'))
-	tm.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
+	m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	if out := m.View().Content; !strings.Contains(out, "> alpha") {
+		t.Fatalf("expected the cursor on alpha, got:\n%s", out)
+	}
+	m.Update(typeKey(tea.KeyDown))
+	out := m.View().Content
+	if !strings.Contains(out, "> beta") || strings.Contains(out, "> alpha") {
+		t.Errorf("expected the cursor on beta only, got:\n%s", out)
+	}
 }

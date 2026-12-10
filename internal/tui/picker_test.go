@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
 func testPickerConfig(rows []string) PickerConfig {
@@ -106,7 +106,7 @@ func TestPicker_CtrlCCancelsWithoutSelecting(t *testing.T) {
 	tm := teatest.NewTestModel(t, m, teatest.WithInitialTermSize(80, 24))
 
 	waitFor(t, tm, "alpha")
-	tm.Send(typeKey(tea.KeyCtrlC))
+	tm.Send(ctrlC)
 	tm.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
 
 	final := tm.FinalModel(t).(*PickerModel)
@@ -196,7 +196,7 @@ func TestPicker_EscClearsFilter(t *testing.T) {
 	}
 	waitForAll(t, tm, "banana", "/ban") // filtered view + typed filter text together
 
-	tm.Send(typeKey(tea.KeyEsc))
+	tm.Send(typeKey(tea.KeyEscape))
 	waitForAll(t, tm, "apple", "filter: none") // cleared: both rows back, status reset
 
 	tm.Send(key('q'))
@@ -252,7 +252,7 @@ func TestPicker_EnterWithNoVisibleRowsIsANoOp(t *testing.T) {
 	tm.Send(typeKey(tea.KeyEnter)) // commit empty-filter match
 	tm.Send(typeKey(tea.KeyEnter)) // Enter with nothing visible: no-op
 
-	tm.Send(typeKey(tea.KeyEsc))
+	tm.Send(typeKey(tea.KeyEscape))
 	waitFor(t, tm, "apple")
 	tm.Send(key('q'))
 	tm.WaitFinished(t, teatest.WithFinalTimeout(2*time.Second))
@@ -274,15 +274,15 @@ func TestPicker_ScrollsPastAWindowfulWithArrowsOrJK(t *testing.T) {
 	m := NewPickerModel(testPickerConfig(rows))
 	m.width, m.height = 80, 40
 
-	out := m.View()
+	out := m.View().Content
 	if !strings.Contains(out, "row-000") {
 		t.Fatalf("expected the first row visible initially, got:\n%s", out)
 	}
 
 	for range 99 {
-		m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		m.Update(typeKey(tea.KeyDown))
 	}
-	out = m.View()
+	out = m.View().Content
 	if !strings.Contains(out, "row-099") {
 		t.Errorf("expected the last row visible after scrolling all the way down, got:\n%s", out)
 	}
@@ -293,7 +293,7 @@ func TestPicker_ShowsScrollPositionIndicatorWhenRowsExceedWindow(t *testing.T) {
 	m := NewPickerModel(testPickerConfig(rows))
 	m.width, m.height = 80, 40
 
-	out := m.View()
+	out := m.View().Content
 	if !strings.Contains(out, "of 100") {
 		t.Errorf("expected a scroll-position indicator mentioning the total row count, got:\n%s", out)
 	}

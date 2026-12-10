@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/charmbracelet/huh"
+	"charm.land/huh/v2"
 )
 
 // RDMBackupRestoreActions bundles the RDM Backup & Restore domain's menu

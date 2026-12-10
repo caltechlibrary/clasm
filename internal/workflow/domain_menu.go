@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/charmbracelet/bubbles/key"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/huh"
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/huh/v2"
 
 	"github.com/caltechlibrary/clasm/internal/tui"
 )
@@ -131,9 +131,12 @@ type quitKeyGuard struct {
 	filtering      func() bool
 }
 
+// View adapts huh.Form's string view to bubbletea v2's tea.View.
+func (g *quitKeyGuard) View() tea.View { return tea.NewView(g.Form.View()) }
+
 func (g *quitKeyGuard) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		g.setQuitEnabled(!g.filtering())
 	case tea.WindowSizeMsg:
 		// A non-positive result (a terminal shorter than the reserved

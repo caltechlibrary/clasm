@@ -67,7 +67,7 @@ func TestView_AllRowsBetweenBordersHaveEqualVisibleWidth(t *testing.T) {
 	m.width, m.height = 100, 30
 	drainCmd(m, m.Init())
 
-	out := m.View()
+	out := m.View().Content
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
 	if len(lines) < 3 {
 		t.Fatalf("expected a multi-line boxed view, got %d lines:\n%s", len(lines), out)

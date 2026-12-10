@@ -1,8 +1,8 @@
 package filemanager
 
 import (
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
 )
 
 // drainCmd synchronously executes cmd and every tea.Cmd it (recursively,

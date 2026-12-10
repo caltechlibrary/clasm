@@ -5,20 +5,28 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/x/exp/teatest"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/exp/teatest/v2"
 )
 
-// key builds a tea.KeyMsg for a single printable rune, matching what a
+// key builds a tea.KeyPressMsg for a single printable rune, matching what a
 // real terminal sends for e.g. "q" or "x".
-func key(r rune) tea.KeyMsg {
-	return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}}
+func key(r rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
 
-func typeKey(t tea.KeyType) tea.KeyMsg { return tea.KeyMsg{Type: t} }
+// typeKey builds a special-key press (enter, esc, ...). The space bar is
+// the one special key that also carries text, as a real terminal sends it.
+func typeKey(c rune) tea.KeyPressMsg {
+	if c == tea.KeySpace {
+		return tea.KeyPressMsg{Code: c, Text: " "}
+	}
+	return tea.KeyPressMsg{Code: c}
+}
 
 func waitFor(t *testing.T, tm *teatest.TestModel, want string) {
 	t.Helper()
@@ -82,8 +90,16 @@ func TestModel_Tagging_ShowsCountAndSizeInStatusLine(t *testing.T) {
 
 	waitFor(t, tm, "a.txt")
 	tm.Send(typeKey(tea.KeySpace))
-	waitFor(t, tm, "1 tagged")
 	quit(t, tm)
+
+	// bubbletea v2 draws only the cells that changed, so the output stream
+	// no longer holds a contiguous "1 tagged" after the tag; render the
+	// finished model's view instead (the program has stopped, so no race).
+	final := tm.FinalModel(t).(*Model)
+	final.quitting = false
+	if view := final.View().Content; !strings.Contains(view, "1 tagged") {
+		t.Errorf("status line after tagging one row has no %q:\n%s", "1 tagged", view)
+	}
 }
 
 func TestModel_Filter_NarrowsCurrentLevel(t *testing.T) {
@@ -119,7 +135,7 @@ func TestModel_Filter_EnteringShowsAnchorHelpText(t *testing.T) {
 	waitFor(t, tm, "a.txt")
 	tm.Send(key('f'))
 	waitForAll(t, tm, "not a filesystem path", "^index.html")
-	tm.Send(typeKey(tea.KeyEsc)) // exit filter-edit mode before quitting, or 'q' just types a literal q
+	tm.Send(typeKey(tea.KeyEscape)) // exit filter-edit mode before quitting, or 'q' just types a literal q
 	quit(t, tm)
 }
 

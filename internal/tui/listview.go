@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // defaultListViewWidth/defaultListViewHeight are used before the first
@@ -93,7 +93,7 @@ func (m *ListViewModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.filter.filtering {
 			m.filter.handleFilterKey(msg)
 			return m, nil
@@ -117,7 +117,9 @@ func (m *ListViewModel) windowHeight() int {
 	return filterableWindowHeight(m.height, m.cfg.Header != "", false)
 }
 
-func (m *ListViewModel) View() string {
+func (m *ListViewModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *ListViewModel) render() string {
 	if m.quitting {
 		return ""
 	}

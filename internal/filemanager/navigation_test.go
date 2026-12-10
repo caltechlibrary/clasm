@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // TestModel_InitClearsScreen covers a real gap: Init clears the screen
@@ -57,7 +57,7 @@ func TestModel_Remote_UpFromNestedPrefixReachesRootWithSiblingsVisible(t *testin
 				break
 			}
 		}
-		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		_, cmd := m.Update(typeKey(tea.KeyEnter))
 		drainCmd(m, cmd)
 	}
 	descend("logs")
@@ -67,7 +67,7 @@ func TestModel_Remote_UpFromNestedPrefixReachesRootWithSiblingsVisible(t *testin
 	}
 
 	// Up twice: logs/sub/ -> logs/ -> "" (bucket root).
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	_, cmd := m.Update(typeKey(tea.KeyBackspace))
 	drainCmd(m, cmd)
 	if m.remote.prefix != "logs/" {
 		t.Fatalf("prefix after one Up = %q, want %q", m.remote.prefix, "logs/")
@@ -80,7 +80,7 @@ func TestModel_Remote_UpFromNestedPrefixReachesRootWithSiblingsVisible(t *testin
 		t.Errorf("logs/ listing = %v, want a.txt visible", names)
 	}
 
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	_, cmd = m.Update(typeKey(tea.KeyBackspace))
 	drainCmd(m, cmd)
 	if m.remote.prefix != "" {
 		t.Fatalf("prefix after two Ups = %q, want bucket root (\"\")", m.remote.prefix)
@@ -125,7 +125,7 @@ func TestModel_Local_DescendTwoLevelsThenBackToRoot(t *testing.T) {
 				break
 			}
 		}
-		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		_, cmd := m.Update(typeKey(tea.KeyEnter))
 		drainCmd(m, cmd)
 	}
 	descend("a")
@@ -145,12 +145,12 @@ func TestModel_Local_DescendTwoLevelsThenBackToRoot(t *testing.T) {
 	}
 
 	// Up twice: a/b -> a -> "" (linked root).
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	_, cmd := m.Update(typeKey(tea.KeyBackspace))
 	drainCmd(m, cmd)
 	if m.local.prefix != "a" {
 		t.Fatalf("prefix after one Up = %q, want %q", m.local.prefix, "a")
 	}
-	_, cmd = m.Update(tea.KeyMsg{Type: tea.KeyBackspace})
+	_, cmd = m.Update(typeKey(tea.KeyBackspace))
 	drainCmd(m, cmd)
 	if m.local.prefix != "" {
 		t.Fatalf("prefix after two Ups = %q, want the linked root (\"\")", m.local.prefix)

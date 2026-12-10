@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/charmbracelet/bubbles/spinner"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
 	"golang.org/x/term"
 
 	"github.com/caltechlibrary/clasm/internal/tui"
@@ -89,7 +89,9 @@ func (m *progressModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 }
 
-func (m *progressModel) View() string {
+func (m *progressModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *progressModel) render() string {
 	if m.stopped {
 		return ""
 	}
