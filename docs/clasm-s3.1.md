@@ -12,6 +12,8 @@ clasm s3
 
 clasm s3 show-buckets [-text|-json|-jsonl]
 
+clasm s3 create-bucket [--region REGION] --environment ENV [--purpose internal|backup] [--index-document DOC] [--error-document DOC] [--allow CIDR=LABEL] [--distribution ID] [--confirm BUCKET] KIND BUCKET
+
 clasm s3 restrict-website-access show [-text|-json] BUCKET
 
 clasm s3 restrict-website-access add [--label TEXT] [--confirm BUCKET] [--relax-public-access-block] BUCKET CIDR|campus
@@ -24,13 +26,22 @@ clasm s3 restrict-website-access private [--confirm BUCKET] BUCKET
 
 The S3 domain lists and manages buckets. Its menu is Show Buckets, Create Bucket,
 Configure Static Website Hosting, Restrict Website Access, Browse and Manage Objects,
-Manage Bucket Lifecycle Policies and Delete Bucket. Show Buckets and Restrict Website Access have command-line forms.
+Manage Bucket Lifecycle Policies and Delete Bucket. Show Buckets, Create Bucket and Restrict Website Access have command-line forms.
 
 Create Bucket
-: Prompts for a name (checked against S3's naming rules before AWS is called), a
-  region and a purpose: website, backup or internal. All four Public Access Block
-  settings are turned on, so a bucket is never public by omission, and the bucket
-  is tagged with its purpose.
+: Makes a bucket of one of four kinds, asking for the kind, a name (checked against
+  S3's naming rules before AWS is called), a region and an environment. private is
+  for backups and internal data (purpose internal or backup). website-campus is a
+  website readable only from the campus network (see Restrict Website Access).
+  website-public is a website readable by anyone, with no CloudFront: it needs the
+  bucket name typed to confirm, and says plainly that the bucket becomes
+  world-readable. website-cloudfront stays private, with no website hosting, and a
+  bucket policy letting one CloudFront distribution read it; the distribution ID is
+  asked for, and may be left blank until the distribution exists. Every kind turns
+  all four Block Public Access settings on first (a public website turns off only
+  BlockPublicPolicy and RestrictPublicBuckets, at the end), and tags the bucket
+  Purpose, Environment and Origin. A bucket that already exists is not changed,
+  except that a missing policy is added. Command line: create-bucket, below.
 
 Configure Static Website Hosting
 : Prompts for the index and error documents (index.html and error.html by
@@ -78,6 +89,16 @@ show-buckets [-text|-json|-jsonl]
   is not "private": Block Public Access and ACLs are a separate matter. With no
   option it opens the interactive view.
 
+create-bucket [options] KIND BUCKET
+: The command-line form of Create Bucket. KIND is private, website-campus,
+  website-public or website-cloudfront, and --environment is required. website-public
+  is a dry run until --confirm BUCKET (with no terminal the plan is printed and
+  nothing changes, exit 0; a terminal is asked to type the name). A bucket that
+  already exists and matches the kind in everything but its policy gets the policy,
+  which is how a website-cloudfront bucket is finished with --distribution once its
+  distribution exists; one that matches fully is left alone; one that differs is
+  refused and the differences named.
+
 restrict-website-access VERB ...
 : The command-line form of Restrict Website Access. The verbs are show (print the
   bucket's access), add (allow one more CIDR; the word campus means 131.215.0.0/16,
@@ -100,6 +121,14 @@ See clasm-exit-codes(7).
 # EXAMPLES
 
     clasm s3 show-buckets -json | jq -r '.[].name'
+
+    clasm s3 create-bucket --environment test private my-test-data
+
+    clasm s3 create-bucket --environment test website-campus my-test-site
+
+    clasm s3 create-bucket --environment production --confirm my-site website-public my-site
+
+    clasm s3 create-bucket --environment production --distribution E1ABCDEF23GHIJ website-cloudfront my-site
 
     clasm s3 restrict-website-access show my-test-bucket
 

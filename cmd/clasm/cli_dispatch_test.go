@@ -1328,3 +1328,30 @@ func TestRunCLILeaf_RestrictWebsiteAccess(t *testing.T) {
 		t.Errorf("help: code=%d out=%q", code, out.String())
 	}
 }
+
+func TestClassifyCLIArgs_CreateBucket(t *testing.T) {
+	mode, domain, leaf, leafArgs, err := classifyCLIArgs([]string{"s3", "create-bucket", "--environment", "test", "private", "my-data"})
+	if err != nil || mode != cliModeRun || domain != "s3" || leaf != "create-bucket" || len(leafArgs) != 4 {
+		t.Errorf("mode=%q domain=%q leaf=%q args=%v err=%v", mode, domain, leaf, leafArgs, err)
+	}
+}
+
+func TestRunCLILeaf_CreateBucket(t *testing.T) {
+	env := cliEnv{config: config.Config{Regions: []string{"us-west-2"}}}
+	var out, eout bytes.Buffer
+	for _, args := range [][]string{
+		nil, {"private", "my-data"}, {"--environment", "test", "open", "my-data"},
+		{"--environment", "test", "--confirm", "x", "private", "my-data"},
+		{"--environment", "test", "--region", "eu-west-1", "private", "my-data"},
+	} {
+		out.Reset()
+		eout.Reset()
+		if code := runCLILeaf(context.Background(), &out, &eout, "create-bucket", args, env); code != 2 || !strings.Contains(eout.String(), "create-bucket") {
+			t.Errorf("%v: want exit 2 naming the leaf; code=%d err=%q", args, code, eout.String())
+		}
+	}
+	out.Reset()
+	if code := runCLILeaf(context.Background(), &out, &eout, "create-bucket", []string{"--help"}, env); code != 0 || !strings.Contains(out.String(), "website-cloudfront") {
+		t.Errorf("help: code=%d out=%q", code, out.String())
+	}
+}

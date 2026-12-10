@@ -6,20 +6,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/s3"
-	"github.com/aws/aws-sdk-go-v2/service/s3/types"
-
 	"github.com/caltechlibrary/clasm/internal/awsclient"
 	"github.com/caltechlibrary/clasm/internal/config"
 	"github.com/caltechlibrary/clasm/internal/ui"
 )
-
-// bucketPurposes are the three easy-to-create bucket "types" this tool
-// supports (DESIGN.md, Feature 21.1): a Create Bucket wizard tags a
-// bucket's Purpose with one of these, and Manage Bucket Lifecycle
-// Policies later reads that tag back to decide which UX to show.
-var bucketPurposes = []string{"website", "backup", "internal"}
 
 func promptS3Region(w io.Writer, regions []string, input io.Reader, output io.Writer) (string, error) {
 	return pickString(w, "Select a region", "Which configured AWS region should this bucket be created in?", hintCancel, regions, input, output)
@@ -48,83 +38,95 @@ func validateBucketName(name string) error {
 	return nil
 }
 
-// CreateBucket runs the S3 domain's "Create Bucket" workflow (DESIGN.md,
-// Feature 18): prompt bucket name (validated locally), region, and
-// purpose, then s3:CreateBucket, s3:PutPublicAccessBlock with all four
-// block settings on (Security Consideration #10 -- never a public bucket
-// by omission), and s3:PutBucketTagging recording the chosen Purpose.
-// newS3Client builds a client scoped to the chosen region -- unlike
-// Backup Archive & Trim, there's no existing bucket to discover a region
-// from via BucketRegion, since this bucket doesn't exist yet.
-func CreateBucket(ctx context.Context, w io.Writer, newS3Client func(ctx context.Context, region string) (awsclient.S3API, error), regions []string, originTag config.OriginTagConfig) error {
-	return createBucket(ctx, w, newS3Client, regions, originTag, nil, nil)
+// kindLabels are what the menu shows for each kind, in BucketKinds order.
+var kindLabels = map[string]string{
+	KindPrivate:           "Private data bucket (backups, internal data)",
+	KindWebsiteCampus:     "Website, campus network only (test sites)",
+	KindWebsitePublic:     "Website, public (anyone can read it)",
+	KindWebsiteCloudFront: "Website behind CloudFront (bucket stays private)",
 }
 
-// createBucket is CreateBucket's testable core: menuInput/menuOutput are
-// nil in production (the region and purpose huh.Selects run
-// interactively on the real terminal, DESIGN.md's full conversion punch
-// list) and are supplied by tests to drive them through their
-// accessible-mode pipe path instead. Both huh.Selects share one reader/
-// writer pair, read in sequence one line at a time.
-func createBucket(ctx context.Context, w io.Writer, newS3Client func(ctx context.Context, region string) (awsclient.S3API, error), regions []string, originTag config.OriginTagConfig, menuInput io.Reader, menuOutput io.Writer) error {
-	name, err := ui.Prompt("Bucket name", ui.WithValidator(validateBucketName), ui.WithIO(menuInput, menuOutput))
-	if err != nil {
-		return err
-	}
+// CreateBucket runs the S3 domain's "Create Bucket" workflow (DR-0214): pick one of the
+// four kinds of bucket the group runs, then the name, region and Environment (and for
+// some kinds a Purpose or distribution), and hand the result to createBucketKind, the
+// same core `clasm s3 create-bucket` uses. Every kind creates the bucket with all four
+// Block Public Access settings on and tags it; a world-readable kind asks for the
+// bucket's name typed back before anything is created.
+// newS3Client builds a client scoped to the chosen region -- there is no existing
+// bucket to discover a region from via BucketRegion.
+func CreateBucket(ctx context.Context, w io.Writer, newS3Client func(ctx context.Context, region string) (awsclient.S3API, error), regions []string, originTag config.OriginTagConfig, accountID string) error {
+	return createBucket(ctx, w, newS3Client, regions, originTag, accountID, nil, nil)
+}
 
-	region, err := promptS3Region(w, regions, menuInput, menuOutput)
+// createBucket is CreateBucket's testable core: menuInput/menuOutput are nil in
+// production and are supplied by tests to drive the prompts through their accessible-
+// mode pipe path. All prompts share one reader/writer pair, read one line at a time.
+func createBucket(ctx context.Context, w io.Writer, newS3Client func(ctx context.Context, region string) (awsclient.S3API, error), regions []string, originTag config.OriginTagConfig, accountID string, menuInput io.Reader, menuOutput io.Writer) error {
+	labels := make([]string, len(BucketKinds))
+	for i, k := range BucketKinds {
+		labels[i] = kindLabels[k]
+	}
+	pickedLabel, err := pickString(w, "Select the kind of bucket", "What the bucket is for decides who can read it. Every kind starts with all public access blocked.", hintCancel, labels, menuInput, menuOutput)
 	if err != nil {
 		return cancelledIsNil(w, err)
 	}
-
-	purpose, err := pickString(w, "Select the bucket's purpose", "Tagged on the bucket and read back later by Manage Lifecycle Policies to decide which guided flow to offer.", hintCancel, bucketPurposes, menuInput, menuOutput)
-	if err != nil {
-		return cancelledIsNil(w, err)
-	}
-
-	client, err := newS3Client(ctx, region)
-	if err != nil {
-		return err
-	}
-
-	createInput := &s3.CreateBucketInput{Bucket: aws.String(name)}
-	// us-east-1 is S3's implicit default region -- CreateBucket rejects an
-	// explicit LocationConstraint of "us-east-1" with InvalidLocationConstraint,
-	// so it must be omitted there and only set for every other region.
-	if region != "us-east-1" {
-		createInput.CreateBucketConfiguration = &types.CreateBucketConfiguration{
-			LocationConstraint: types.BucketLocationConstraint(region),
+	spec := CreateSpec{AccountID: accountID, OriginTag: originTag}
+	for i, l := range labels {
+		if l == pickedLabel {
+			spec.Kind = BucketKinds[i]
 		}
 	}
-	if _, err := client.CreateBucket(ctx, createInput); err != nil {
-		return fmt.Errorf("creating bucket %s: %w", name, err)
+
+	spec.Name, err = ui.Prompt("Bucket name", ui.WithValidator(validateBucketName), ui.WithIO(menuInput, menuOutput))
+	if err != nil {
+		return err
+	}
+	spec.Region, err = promptS3Region(w, regions, menuInput, menuOutput)
+	if err != nil {
+		return cancelledIsNil(w, err)
+	}
+	spec.Environment, err = pickString(w, "Select the environment", "Tagged on the bucket (Environment). Campus-only buckets are for test and development only.", hintCancel, EnvironmentValues, menuInput, menuOutput)
+	if err != nil {
+		return cancelledIsNil(w, err)
+	}
+	if spec.Kind == KindPrivate {
+		spec.Purpose, err = pickString(w, "Select the bucket's purpose", "Tagged on the bucket and read back later by Manage Lifecycle Policies to decide which guided flow to offer.", hintCancel, privatePurposes, menuInput, menuOutput)
+		if err != nil {
+			return cancelledIsNil(w, err)
+		}
+	}
+	if spec.Kind == KindWebsiteCloudFront {
+		spec.DistributionID, err = ui.Prompt("CloudFront distribution ID (leave empty if it does not exist yet)",
+			ui.WithValidator(func(s string) error {
+				if s == "" || distributionIDPattern.MatchString(s) {
+					return nil
+				}
+				return errors.New("a distribution ID looks like E1ABCDEFGHIJKL")
+			}), ui.WithIO(menuInput, menuOutput))
+		if err != nil {
+			return err
+		}
 	}
 
-	if _, err := client.PutPublicAccessBlock(ctx, &s3.PutPublicAccessBlockInput{
-		Bucket: aws.String(name),
-		PublicAccessBlockConfiguration: &types.PublicAccessBlockConfiguration{
-			BlockPublicAcls:       aws.Bool(true),
-			BlockPublicPolicy:     aws.Bool(true),
-			IgnorePublicAcls:      aws.Bool(true),
-			RestrictPublicBuckets: aws.Bool(true),
+	spec, err = prepareCreateSpec(spec)
+	if err != nil {
+		return err
+	}
+	client, err := newS3Client(ctx, spec.Region)
+	if err != nil {
+		return err
+	}
+	return createBucketKind(ctx, w, client, spec, createOpts{
+		Confirm: func(q string, plan []string) (bool, error) {
+			for _, line := range plan {
+				fmt.Fprintln(w, "  "+line)
+			}
+			fmt.Fprintln(w, "This makes the bucket's website readable by anyone on the Internet.")
+			ok, err := ConfirmDestructive([]string{spec.Name}, WithConfirmIO(menuInput, menuOutput))
+			if err == nil && !ok {
+				fmt.Fprintln(w, "Cancelled; nothing was created.")
+			}
+			return ok, err
 		},
-	}); err != nil {
-		return fmt.Errorf("blocking public access on bucket %s: %w", name, err)
-	}
-
-	// PutBucketTagging replaces the whole tag set, so the Origin tag (DR-0190) is merged
-	// into the one set written here rather than added by a client wrapper.
-	tagSet := []types.Tag{{Key: aws.String("Purpose"), Value: aws.String(purpose)}}
-	if originTag.Key != "" && originTag.DLDValue != "" {
-		tagSet = append(tagSet, types.Tag{Key: aws.String(originTag.Key), Value: aws.String(originTag.DLDValue)})
-	}
-	if _, err := client.PutBucketTagging(ctx, &s3.PutBucketTaggingInput{
-		Bucket:  aws.String(name),
-		Tagging: &types.Tagging{TagSet: tagSet},
-	}); err != nil {
-		return fmt.Errorf("tagging bucket %s: %w", name, err)
-	}
-
-	fmt.Fprintf(w, "Created bucket %s in %s (purpose: %s), public access blocked.\n", name, region, purpose)
-	return nil
+	})
 }

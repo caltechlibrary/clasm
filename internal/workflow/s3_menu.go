@@ -54,7 +54,7 @@ type s3Item struct {
 // do the same thing.
 var s3MenuItems = []s3Item{
 	{label: "Show Buckets", cliSlug: ShowBucketsCLISlug, action: func(a S3Actions, ctx context.Context) error { return a.ShowResourceLists(ctx) }},
-	{label: "Create Bucket", action: func(a S3Actions, ctx context.Context) error { return a.CreateBucket(ctx) }},
+	{label: "Create Bucket", cliSlug: CreateBucketCLISlug, action: func(a S3Actions, ctx context.Context) error { return a.CreateBucket(ctx) }},
 	{label: "Configure Static Website Hosting", action: func(a S3Actions, ctx context.Context) error { return a.ConfigureWebsite(ctx) }},
 	{label: "Restrict Website Access", cliSlug: RestrictWebsiteAccessCLISlug, action: func(a S3Actions, ctx context.Context) error { return a.RestrictWebsiteAccess(ctx) }},
 	{label: "Browse & Manage Objects", action: func(a S3Actions, ctx context.Context) error { return a.BrowseAndManageObjects(ctx) }},

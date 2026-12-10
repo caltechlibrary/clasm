@@ -1,13 +1,8 @@
 package workflow
 
 import (
-	"bytes"
-	"context"
 	"testing"
 
-	"github.com/aws/aws-sdk-go-v2/aws"
-
-	"github.com/caltechlibrary/clasm/internal/awsclient"
 	"github.com/caltechlibrary/clasm/internal/config"
 )
 
@@ -17,40 +12,31 @@ import (
 
 func createdBucketTags(t *testing.T, origin config.OriginTagConfig) map[string]string {
 	t.Helper()
-	fake := &fakeS3Client{}
-	var buf bytes.Buffer
-	newClient := func(ctx context.Context, region string) (awsclient.S3API, error) { return fake, nil }
-	if err := createBucket(context.Background(), &buf, newClient, []string{"us-west-2"}, origin, newHuhAccessibleInput("my-bucket\n1\n1\n"), &buf); err != nil {
-		t.Fatalf("unexpected error: %v\n%s", err, buf.String())
+	fake := newMissingBucketFake()
+	if out, err := runMenuCreate(t, fake, []string{"us-west-2"}, origin, "1\nmy-bucket\n1\n3\n1\n"); err != nil {
+		t.Fatalf("unexpected error: %v\n%s", err, out)
 	}
 	if len(fake.putBucketTaggingCalls) != 1 {
 		t.Fatalf("want one PutBucketTagging, got %d", len(fake.putBucketTaggingCalls))
 	}
-	tags := map[string]string{}
-	for _, tg := range fake.putBucketTaggingCalls[0].Tagging.TagSet {
-		if _, dup := tags[aws.ToString(tg.Key)]; dup {
-			t.Errorf("tag %q is in the set twice", aws.ToString(tg.Key))
-		}
-		tags[aws.ToString(tg.Key)] = aws.ToString(tg.Value)
-	}
-	return tags
+	return createdTagsOf(fake)
 }
 
 func TestCreateBucket_IsTaggedWithOriginNextToPurpose(t *testing.T) {
 	tags := createdBucketTags(t, config.OriginTagConfig{Key: "origin", DLDValue: "dld"})
-	if tags["origin"] != "dld" || tags["Purpose"] == "" || len(tags) != 2 {
-		t.Errorf("want Purpose and origin=dld, got %v", tags)
+	if tags["origin"] != "dld" || tags["Purpose"] == "" || tags["Environment"] == "" || len(tags) != 3 {
+		t.Errorf("want Purpose, Environment and origin=dld, got %v", tags)
 	}
 }
 
-func TestCreateBucket_NoConfiguredOriginMeansPurposeOnly(t *testing.T) {
+func TestCreateBucket_NoConfiguredOriginMeansNoOriginTag(t *testing.T) {
 	for name, origin := range map[string]config.OriginTagConfig{
 		"no value": {Key: "origin"},
 		"no key":   {DLDValue: "dld"},
 	} {
 		tags := createdBucketTags(t, origin)
-		if len(tags) != 1 || tags["Purpose"] == "" {
-			t.Errorf("%s: want Purpose only, got %v", name, tags)
+		if len(tags) != 2 || tags["Purpose"] == "" || tags["Environment"] == "" {
+			t.Errorf("%s: want Purpose and Environment only, got %v", name, tags)
 		}
 	}
 }

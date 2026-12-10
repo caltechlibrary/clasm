@@ -414,7 +414,7 @@ func main() {
 
 	s3Actions := workflow.S3Actions{
 		CreateBucket: func(ctx context.Context) error {
-			return workflow.CreateBucket(ctx, out, newS3Client, cfg.Regions, cfg.OriginTag)
+			return workflow.CreateBucket(ctx, out, newS3Client, cfg.Regions, cfg.OriginTag, account)
 		},
 		ConfigureWebsite: func(ctx context.Context) error {
 			return workflow.ConfigureBucketWebsite(ctx, out, newS3Client, s3State.buckets)

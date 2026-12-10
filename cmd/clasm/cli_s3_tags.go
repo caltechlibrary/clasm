@@ -25,6 +25,12 @@ func runS3TagLeaf(ctx context.Context, out, eout io.Writer, leafSlug string, lea
 		return runListing(out, eout, leafSlug, showBucketsUsage, leafArgs, func(f ui.Format) error {
 			return ui.WriteBuckets(out, env.buckets, f)
 		}), true
+	case workflow.CreateBucketCLISlug:
+		opts, err := workflow.ParseCreateBucketArgs(leafArgs)
+		if err != nil {
+			return reportCLIError(out, eout, err), true
+		}
+		return reportCLIError(out, eout, workflow.RunCreateBucketCLI(ctx, out, env.config.Regions, env.accountID, env.originTag, env.newS3Client, opts, ui.StdinIsTerminal(), nil, nil)), true
 	case workflow.RestrictWebsiteAccessCLISlug:
 		opts, err := workflow.ParseRestrictWebsiteAccessArgs(leafArgs)
 		if err != nil {

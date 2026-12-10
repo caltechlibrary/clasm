@@ -42,19 +42,19 @@ type fakeBucketsS3Client struct {
 	locationErrSeq map[string][]error
 	locationCalls  map[string]int
 
-	region                string // "" for the control-plane client
-	websiteConfigured     map[string]bool
-	websiteErrByBucket    map[string]error
-	purposeByBucket       map[string]string
-	taggingErrByBucket    map[string]error
-	getBucketWebsiteCalls []string
-	policyByBucket        map[string]string // "" or missing: NoSuchBucketPolicy
-	policyErrByBucket     map[string]error
-	getBucketPolicyCalls  []string
+	region                     string // "" for the control-plane client
+	websiteConfigured          map[string]bool
+	websiteErrByBucket         map[string]error
+	purposeByBucket            map[string]string
+	taggingErrByBucket         map[string]error
+	getBucketWebsiteCalls      []string
+	policyByBucket             map[string]string // "" or missing: NoSuchBucketPolicy
+	policyErrByBucket          map[string]error
+	getBucketPolicyCalls       []string
 	policyPublicByBucket       map[string]bool
 	policyStatusErrByBucket    map[string]error
 	getBucketPolicyStatusCalls []string
-	getBucketTaggingCalls []string
+	getBucketTaggingCalls      []string
 }
 
 func (f *fakeBucketsS3Client) ListBuckets(ctx context.Context, params *s3.ListBucketsInput, optFns ...func(*s3.Options)) (*s3.ListBucketsOutput, error) {
