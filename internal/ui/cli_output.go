@@ -267,6 +267,27 @@ type bucketJSON struct {
 	Region        string `json:"region"`
 	StaticWebsite bool   `json:"static_website"`
 	Purpose       string `json:"purpose"`
+	// Access is "", "none", "restricted", "other" or "unknown"; "" means the policy
+	// was not read (not a website bucket). AccessCIDRs is always an array.
+	Access      string   `json:"access"`
+	AccessCIDRs []string `json:"access_cidrs"`
+	AccessOther int      `json:"access_other_statements"`
+	// PolicyIsPublic is S3's verdict on the policy: null when S3 was not asked (no
+	// statements besides clasm's) or could not say.
+	PolicyIsPublic *bool `json:"policy_is_public"`
+}
+
+// policyIsPublic is Bucket.PolicyPublic as a nullable boolean for JSON.
+func policyIsPublic(p string) *bool {
+	switch p {
+	case inventory.PolicyPublicYes:
+		t := true
+		return &t
+	case inventory.PolicyPublicNo:
+		f := false
+		return &f
+	}
+	return nil
 }
 
 // WriteBuckets writes S3 buckets in format.
@@ -277,7 +298,7 @@ func WriteBuckets(w io.Writer, buckets []inventory.Bucket, format Format) error 
 	}
 	recs := make([]any, len(buckets))
 	for i, b := range buckets {
-		recs[i] = bucketJSON{b.Name, b.Region, b.StaticWebsite, b.Purpose}
+		recs[i] = bucketJSON{b.Name, b.Region, b.StaticWebsite, b.Purpose, b.Access, splitCIDRs(b.AccessCIDRs), b.AccessOther, policyIsPublic(b.PolicyPublic)}
 	}
 	return writeRecords(w, recs, format)
 }

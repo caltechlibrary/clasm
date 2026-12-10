@@ -350,3 +350,53 @@ func TestWriteUntagged_TextKeepsALongIDWhole(t *testing.T) {
 		t.Errorf("the whole ID must be printed:\n%s", b.String())
 	}
 }
+
+func TestWriteBuckets_JSONCarriesTheWebsiteAccess(t *testing.T) {
+	bs := []inventory.Bucket{
+		{Name: "plain", Region: "us-west-2"},
+		{Name: "site", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessRestricted, AccessCIDRs: "131.215.0.0/16,203.0.113.7/32", AccessOther: 1},
+	}
+	var b bytes.Buffer
+	if err := WriteBuckets(&b, bs, FormatJSON); err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
+		t.Fatalf("%v\n%s", err, b.String())
+	}
+	if got[0]["access"] != "" {
+		t.Errorf("a bucket that was not checked has access %q, want empty", got[0]["access"])
+	}
+	cidrs, ok := got[0]["access_cidrs"].([]any)
+	if !ok || len(cidrs) != 0 {
+		t.Errorf("unchecked access_cidrs must be an empty array, got %#v", got[0]["access_cidrs"])
+	}
+	cidrs, ok = got[1]["access_cidrs"].([]any)
+	if got[1]["access"] != "restricted" || !ok || len(cidrs) != 2 || cidrs[1] != "203.0.113.7/32" || got[1]["access_other_statements"] != float64(1) {
+		t.Errorf("bucket 1: %v", got[1])
+	}
+}
+
+func TestWriteBuckets_JSONCarriesTheS3PublicVerdict(t *testing.T) {
+	bs := []inventory.Bucket{
+		{Name: "plain"},
+		{Name: "pub", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicYes},
+		{Name: "priv", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicNo},
+		{Name: "unk", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicUnknown},
+	}
+	var b bytes.Buffer
+	if err := WriteBuckets(&b, bs, FormatJSON); err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(b.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	// null when S3 was not asked or could not say; a real boolean otherwise.
+	if v, present := got[0]["policy_is_public"]; !present || v != nil {
+		t.Errorf("unchecked: %v present=%v", v, present)
+	}
+	if got[1]["policy_is_public"] != true || got[2]["policy_is_public"] != false || got[3]["policy_is_public"] != nil {
+		t.Errorf("verdicts: %v %v %v", got[1]["policy_is_public"], got[2]["policy_is_public"], got[3]["policy_is_public"])
+	}
+}

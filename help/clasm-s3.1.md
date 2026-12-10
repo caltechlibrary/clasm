@@ -66,8 +66,17 @@ Delete Bucket
 # COMMANDS
 
 show-buckets [-text|-json|-jsonl]
-: List the buckets with region, static website state and purpose. With no option
-  it opens the interactive view.
+: List the buckets with region, static website state, website access and purpose.
+  Website access is read only for static-website buckets: "restricted (N)" for a
+  source-CIDR policy written by Restrict Website Access (the CIDRs are in -json as
+  access_cidrs), "no policy", "other" for a policy clasm did not write, "unknown"
+  when it could not be read, and "-" for a bucket that is not a website. When a
+  policy has statements clasm did not write, S3 is also asked whether it counts the
+  policy as public and the answer is added: "other, public", "other, not public",
+  "restricted (N) +other, public" (-json: policy_is_public, null when S3 was not
+  asked or could not say). "No policy"
+  is not "private": Block Public Access and ACLs are a separate matter. With no
+  option it opens the interactive view.
 
 restrict-website-access VERB ...
 : The command-line form of Restrict Website Access. The verbs are show (print the

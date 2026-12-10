@@ -240,23 +240,73 @@ func staticWebsiteLabel(configured bool) string {
 	return "no"
 }
 
+// websiteAccessLabel renders a bucket's website access for the list: "-" when it was
+// not checked (not a website bucket), "restricted (N)" for a clasm source-CIDR
+// policy ("+other" when other statements share the policy), "no policy", "other
+// policy" and "unknown". When the policy has other statements, S3's verdict is
+// added: "other, public", "other, not public", "restricted (N) +other, public".
+// "no policy" is not "private": Block Public Access and
+// ACLs are a separate matter.
+func websiteAccessLabel(b inventory.Bucket) string {
+	switch b.Access {
+	case inventory.AccessRestricted:
+		label := fmt.Sprintf("restricted (%d)", len(splitCIDRs(b.AccessCIDRs)))
+		if b.AccessOther > 0 {
+			label += " +other" + publicSuffix(b.PolicyPublic)
+		}
+		return label
+	case inventory.AccessNone:
+		return "no policy"
+	case inventory.AccessOther:
+		if s := publicSuffix(b.PolicyPublic); s != "" {
+			return "other" + s
+		}
+		return "other policy"
+	case inventory.AccessUnknown:
+		return "unknown"
+	}
+	return "-"
+}
+
+// publicSuffix is S3's verdict on a policy with other statements: ", public" or
+// ", not public", and nothing when S3 was not asked or could not say.
+func publicSuffix(p string) string {
+	switch p {
+	case inventory.PolicyPublicYes:
+		return ", public"
+	case inventory.PolicyPublicNo:
+		return ", not public"
+	}
+	return ""
+}
+
+// splitCIDRs is Bucket.AccessCIDRs as a list; empty for none.
+func splitCIDRs(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	return strings.Split(s, ",")
+}
+
 // bucketListViewConfig builds a tui.ListViewConfig from buckets, reusing
 // the same PadRight/Truncate column formatting this table has always
 // used. Extracted from DisplayBuckets so the formatting itself is
 // unit-testable without driving tui.RunListView's interactive loop.
 func bucketListViewConfig(buckets []inventory.Bucket) tui.ListViewConfig {
-	header := fmt.Sprintf("%s %s %s %s",
+	header := fmt.Sprintf("%s %s %s %s %s",
 		padRight("NAME", 40),
 		padRight("REGION", 10),
 		padRight("STATIC WEBSITE", 14),
+		padRight("WEBSITE ACCESS", 34),
 		"PURPOSE")
 
 	rows := make([]string, len(buckets))
 	for i, b := range buckets {
-		rows[i] = fmt.Sprintf("%s %s %s %s",
+		rows[i] = fmt.Sprintf("%s %s %s %s %s",
 			padRight(truncate(b.Name, 40), 40),
 			padRight(b.Region, 10),
 			padRight(staticWebsiteLabel(b.StaticWebsite), 14),
+			padRight(websiteAccessLabel(b), 34),
 			b.Purpose)
 	}
 

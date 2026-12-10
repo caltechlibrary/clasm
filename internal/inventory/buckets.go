@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"sort"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/aws/smithy-go"
 
 	"github.com/caltechlibrary/clasm/internal/awsclient"
+	"github.com/caltechlibrary/clasm/internal/bucketaccess"
 )
 
 // Bucket is an S3 bucket as displayed/managed by awsops (DESIGN.md,
@@ -28,7 +30,35 @@ type Bucket struct {
 	Purpose       string // "website", "backup", "internal", or "" (untagged)
 	// Created is the creation date, YYYY-MM-DD.
 	Created string
+	// Access is the website access state, read only for a static-website bucket
+	// (one more call per such bucket, none for the others): one of the Access
+	// constants. AccessCIDRs is the restriction's CIDRs, comma-joined so Bucket
+	// stays comparable; AccessOther counts policy statements clasm did not write.
+	Access      string
+	AccessCIDRs string
+	AccessOther int
+	// PolicyPublic is S3's own verdict (GetBucketPolicyStatus IsPublic), asked only
+	// when the policy holds statements clasm did not write: one of the PolicyPublic
+	// constants.
+	PolicyPublic string
 }
+
+// The values of Bucket.PolicyPublic.
+const (
+	PolicyPublicNotChecked = ""        // S3 was not asked
+	PolicyPublicYes        = "yes"     // S3 counts the policy as public
+	PolicyPublicNo         = "no"      // S3 does not
+	PolicyPublicUnknown    = "unknown" // the status could not be read
+)
+
+// The values of Bucket.Access.
+const (
+	AccessNotChecked = ""           // not a website bucket: its policy was not read
+	AccessNone       = "none"       // a website bucket with no bucket policy
+	AccessRestricted = "restricted" // a policy limiting s3:GetObject to source CIDRs
+	AccessOther      = "other"      // a policy, none of it a clasm restriction
+	AccessUnknown    = "unknown"    // the policy could not be read
+)
 
 // ListBuckets calls s3:ListBuckets once on client (a control-plane call,
 // safe from any region), then fans out one goroutine per bucket to
@@ -104,7 +134,47 @@ func enrichBucket(ctx context.Context, client awsclient.S3API, newClient func(ct
 		return Bucket{}, fmt.Errorf("%s: reading Purpose tag: %w", name, err)
 	}
 
-	return Bucket{Name: name, Region: region, StaticWebsite: staticWebsite, Purpose: purpose}, nil
+	b := Bucket{Name: name, Region: region, StaticWebsite: staticWebsite, Purpose: purpose}
+	if staticWebsite {
+		b.Access, b.AccessCIDRs, b.AccessOther = bucketAccess(ctx, regionClient, name)
+		if b.AccessOther > 0 {
+			b.PolicyPublic = bucketPolicyPublic(ctx, regionClient, name)
+		}
+	}
+	return b, nil
+}
+
+// bucketAccess classifies a website bucket's policy. A failed read is
+// AccessUnknown, not an error: a missing permission must not stop the whole listing.
+func bucketAccess(ctx context.Context, client awsclient.S3API, name string) (access, cidrs string, other int) {
+	doc, err := retryTransient(ctx, func() (string, error) {
+		out, err := client.GetBucketPolicy(ctx, &s3.GetBucketPolicyInput{Bucket: aws.String(name)})
+		if err != nil {
+			if isS3ErrorCode(err, "NoSuchBucketPolicy") {
+				return "", nil
+			}
+			return "", err
+		}
+		return aws.ToString(out.Policy), nil
+	})
+	if err != nil {
+		return AccessUnknown, "", 0
+	}
+	if doc == "" {
+		return AccessNone, "", 0
+	}
+	entries, foreign, err := bucketaccess.Parse(doc)
+	if err != nil {
+		return AccessUnknown, "", 0
+	}
+	if len(entries) == 0 {
+		return AccessOther, "", foreign
+	}
+	var c []string
+	for _, e := range entries {
+		c = append(c, e.CIDR)
+	}
+	return AccessRestricted, strings.Join(c, ","), foreign
 }
 
 // bucketRegion mirrors workflow.BucketRegion's LocationConstraint
@@ -201,4 +271,19 @@ func retryTransient[T any](ctx context.Context, call func() (T, error)) (T, erro
 		case <-time.After(transientRetryDelays[attempt]):
 		}
 	}
+}
+
+// bucketPolicyPublic asks S3 whether it counts the bucket's policy as public. A
+// failed read is PolicyPublicUnknown, not an error, like bucketAccess.
+func bucketPolicyPublic(ctx context.Context, client awsclient.S3API, name string) string {
+	out, err := retryTransient(ctx, func() (*s3.GetBucketPolicyStatusOutput, error) {
+		return client.GetBucketPolicyStatus(ctx, &s3.GetBucketPolicyStatusInput{Bucket: aws.String(name)})
+	})
+	if err != nil || out.PolicyStatus == nil {
+		return PolicyPublicUnknown
+	}
+	if aws.ToBool(out.PolicyStatus.IsPublic) {
+		return PolicyPublicYes
+	}
+	return PolicyPublicNo
 }

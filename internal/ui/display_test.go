@@ -302,3 +302,52 @@ func TestTagsListViewConfig_Populated(t *testing.T) {
 		}
 	}
 }
+
+func TestBucketListViewConfig_WebsiteAccessColumn(t *testing.T) {
+	buckets := []inventory.Bucket{
+		{Name: "plain", Region: "us-west-2"},
+		{Name: "restricted", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessRestricted, AccessCIDRs: "131.215.0.0/16,203.0.113.7/32"},
+		{Name: "restricted-plus", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessRestricted, AccessCIDRs: "131.215.0.0/16", AccessOther: 1},
+		{Name: "nopolicy", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessNone},
+		{Name: "other", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1},
+		{Name: "denied", Region: "us-west-2", StaticWebsite: true, Access: inventory.AccessUnknown},
+	}
+	cfg := bucketListViewConfig(buckets)
+	if !strings.Contains(cfg.Header, "WEBSITE ACCESS") {
+		t.Errorf("header lacks the column: %q", cfg.Header)
+	}
+	want := map[string]string{
+		"plain": "-", "restricted": "restricted (2)", "restricted-plus": "restricted (1) +other",
+		"nopolicy": "no policy", "other": "other policy", "denied": "unknown",
+	}
+	for i, b := range buckets {
+		if !strings.Contains(cfg.Rows[i], want[b.Name]) {
+			t.Errorf("%s: row %q lacks %q", b.Name, cfg.Rows[i], want[b.Name])
+		}
+	}
+	// The column sits before PURPOSE, which stays last.
+	if strings.Index(cfg.Header, "WEBSITE ACCESS") > strings.Index(cfg.Header, "PURPOSE") {
+		t.Errorf("PURPOSE must stay last: %q", cfg.Header)
+	}
+}
+
+func TestBucketListViewConfig_OtherPolicySplitByPublic(t *testing.T) {
+	buckets := []inventory.Bucket{
+		{Name: "a", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicYes},
+		{Name: "b", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicNo},
+		{Name: "c", StaticWebsite: true, Access: inventory.AccessOther, AccessOther: 1, PolicyPublic: inventory.PolicyPublicUnknown},
+		{Name: "d", StaticWebsite: true, Access: inventory.AccessRestricted, AccessCIDRs: "131.215.0.0/16", AccessOther: 1, PolicyPublic: inventory.PolicyPublicYes},
+		{Name: "e", StaticWebsite: true, Access: inventory.AccessRestricted, AccessCIDRs: "131.215.0.0/16", AccessOther: 1, PolicyPublic: inventory.PolicyPublicNo},
+	}
+	want := []string{"other, public", "other, not public", "other policy", "restricted (1) +other, public", "restricted (1) +other, not public"}
+	cfg := bucketListViewConfig(buckets)
+	for i, w := range want {
+		if !strings.Contains(cfg.Rows[i], w) {
+			t.Errorf("%s: row %q lacks %q", buckets[i].Name, cfg.Rows[i], w)
+		}
+	}
+	// The wider column must keep PURPOSE aligned.
+	if !strings.HasSuffix(strings.TrimRight(cfg.Rows[0], " "), "other, public") {
+		t.Errorf("row 0 = %q", cfg.Rows[0])
+	}
+}

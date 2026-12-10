@@ -48,6 +48,12 @@ type fakeBucketsS3Client struct {
 	purposeByBucket       map[string]string
 	taggingErrByBucket    map[string]error
 	getBucketWebsiteCalls []string
+	policyByBucket        map[string]string // "" or missing: NoSuchBucketPolicy
+	policyErrByBucket     map[string]error
+	getBucketPolicyCalls  []string
+	policyPublicByBucket       map[string]bool
+	policyStatusErrByBucket    map[string]error
+	getBucketPolicyStatusCalls []string
 	getBucketTaggingCalls []string
 }
 
@@ -158,7 +164,7 @@ func TestListBuckets_AggregatesAndEnriches(t *testing.T) {
 
 	want := []Bucket{
 		{Name: "backup-bucket", Region: "us-east-1", StaticWebsite: false, Purpose: "backup"},
-		{Name: "website-bucket", Region: "us-west-2", StaticWebsite: true, Purpose: "website"},
+		{Name: "website-bucket", Region: "us-west-2", StaticWebsite: true, Purpose: "website", Access: AccessNone},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("got %d buckets, want %d: %+v", len(got), len(want), got)
@@ -412,4 +418,135 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func websiteRegion(policy map[string]string, policyErr map[string]error, websites ...string) *fakeBucketsS3Client {
+	c := &fakeBucketsS3Client{websiteConfigured: map[string]bool{}, purposeByBucket: map[string]string{}, policyByBucket: policy, policyErrByBucket: policyErr}
+	for _, w := range websites {
+		c.websiteConfigured[w] = true
+	}
+	return c
+}
+
+const campusPolicy = `{"Version":"2012-10-17","Statement":[{"Sid":"Campus","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*","Condition":{"IpAddress":{"aws:SourceIp":"131.215.0.0/16"}}},{"Sid":"TkHome","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*","Condition":{"IpAddress":{"aws:SourceIp":"203.0.113.7/32"}}}]}`
+
+func listOne(t *testing.T, region *fakeBucketsS3Client, name string) Bucket {
+	t.Helper()
+	cp := &fakeBucketsS3Client{
+		buckets:          []types.Bucket{{Name: aws.String(name)}},
+		locationByBucket: map[string]types.BucketLocationConstraint{name: "us-west-2"},
+	}
+	got, err := ListBuckets(context.Background(), cp, newBucketsClient(map[string]*fakeBucketsS3Client{"us-west-2": region}))
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v err=%v", got, err)
+	}
+	return got[0]
+}
+
+func TestListBuckets_WebsiteBucketAccess(t *testing.T) {
+	b := listOne(t, websiteRegion(map[string]string{"site": campusPolicy}, nil, "site"), "site")
+	if b.Access != AccessRestricted || b.AccessCIDRs != "131.215.0.0/16,203.0.113.7/32" || b.AccessOther != 0 {
+		t.Errorf("restricted: %+v", b)
+	}
+	b = listOne(t, websiteRegion(nil, nil, "site"), "site")
+	if b.Access != AccessNone || b.AccessCIDRs != "" {
+		t.Errorf("no policy: %+v", b)
+	}
+	other := `{"Version":"2012-10-17","Statement":[{"Sid":"Pub","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*"}]}`
+	b = listOne(t, websiteRegion(map[string]string{"site": other}, nil, "site"), "site")
+	if b.Access != AccessOther || b.AccessOther != 1 {
+		t.Errorf("other policy: %+v", b)
+	}
+	mixed := campusPolicy[:len(campusPolicy)-2] + `,{"Sid":"Pub","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*"}]}`
+	b = listOne(t, websiteRegion(map[string]string{"site": mixed}, nil, "site"), "site")
+	if b.Access != AccessRestricted || b.AccessOther != 1 {
+		t.Errorf("restricted plus other: %+v", b)
+	}
+}
+
+func TestListBuckets_NonWebsiteBucketIsNotAskedForItsPolicy(t *testing.T) {
+	region := websiteRegion(map[string]string{"plain": campusPolicy}, nil)
+	b := listOne(t, region, "plain")
+	if b.Access != AccessNotChecked || len(region.getBucketPolicyCalls) != 0 {
+		t.Errorf("a non-website bucket got Access %q after %d policy reads", b.Access, len(region.getBucketPolicyCalls))
+	}
+}
+
+func TestListBuckets_PolicyReadFailureIsUnknownNotAnError(t *testing.T) {
+	denied := &smithy.GenericAPIError{Code: "AccessDenied", Message: "denied"}
+	b := listOne(t, websiteRegion(nil, map[string]error{"site": denied}, "site"), "site")
+	if b.Access != AccessUnknown {
+		t.Errorf("a denied policy read must show unknown, got %+v", b)
+	}
+}
+
+func (f *fakeBucketsS3Client) GetBucketPolicy(ctx context.Context, params *s3.GetBucketPolicyInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyOutput, error) {
+	name := aws.ToString(params.Bucket)
+	f.mu.Lock()
+	f.getBucketPolicyCalls = append(f.getBucketPolicyCalls, name)
+	f.mu.Unlock()
+	if err := f.policyErrByBucket[name]; err != nil {
+		return nil, err
+	}
+	doc := f.policyByBucket[name]
+	if doc == "" {
+		return nil, &smithy.GenericAPIError{Code: "NoSuchBucketPolicy", Message: "none"}
+	}
+	return &s3.GetBucketPolicyOutput{Policy: aws.String(doc)}, nil
+}
+
+const publicReadPolicy = `{"Version":"2012-10-17","Statement":[{"Sid":"Pub","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*"}]}`
+
+func TestListBuckets_OtherPolicyIsSplitByS3sPublicVerdict(t *testing.T) {
+	r := websiteRegion(map[string]string{"site": publicReadPolicy}, nil, "site")
+	r.policyPublicByBucket = map[string]bool{"site": true}
+	if b := listOne(t, r, "site"); b.Access != AccessOther || b.PolicyPublic != PolicyPublicYes {
+		t.Errorf("public: %+v", b)
+	}
+	r = websiteRegion(map[string]string{"site": publicReadPolicy}, nil, "site")
+	r.policyPublicByBucket = map[string]bool{"site": false}
+	if b := listOne(t, r, "site"); b.PolicyPublic != PolicyPublicNo {
+		t.Errorf("not public: %+v", b)
+	}
+	r = websiteRegion(map[string]string{"site": publicReadPolicy}, nil, "site")
+	r.policyStatusErrByBucket = map[string]error{"site": &smithy.GenericAPIError{Code: "AccessDenied", Message: "denied"}}
+	if b := listOne(t, r, "site"); b.PolicyPublic != PolicyPublicUnknown || b.Access != AccessOther {
+		t.Errorf("a denied status read must be unknown, not an error: %+v", b)
+	}
+}
+
+func TestListBuckets_RestrictedPlusOtherAsksS3IfItIsPublic(t *testing.T) {
+	mixed := campusPolicy[:len(campusPolicy)-2] + `,{"Sid":"Pub","Effect":"Allow","Principal":"*","Action":"s3:GetObject","Resource":"arn:aws:s3:::site/*"}]}`
+	r := websiteRegion(map[string]string{"site": mixed}, nil, "site")
+	r.policyPublicByBucket = map[string]bool{"site": true}
+	b := listOne(t, r, "site")
+	if b.Access != AccessRestricted || b.AccessOther != 1 || b.PolicyPublic != PolicyPublicYes {
+		t.Errorf("a restriction beside a public statement is public: %+v", b)
+	}
+}
+
+func TestListBuckets_StatusIsReadOnlyWhenThereAreOtherStatements(t *testing.T) {
+	for name, pol := range map[string]string{"restricted only": campusPolicy, "no policy": ""} {
+		r := websiteRegion(map[string]string{"site": pol}, nil, "site")
+		b := listOne(t, r, "site")
+		if len(r.getBucketPolicyStatusCalls) != 0 || b.PolicyPublic != PolicyPublicNotChecked {
+			t.Errorf("%s: %d status reads, PolicyPublic %q", name, len(r.getBucketPolicyStatusCalls), b.PolicyPublic)
+		}
+	}
+	r := websiteRegion(nil, nil)
+	listOne(t, r, "plain")
+	if len(r.getBucketPolicyStatusCalls) != 0 {
+		t.Error("a non-website bucket was asked for its policy status")
+	}
+}
+
+func (f *fakeBucketsS3Client) GetBucketPolicyStatus(ctx context.Context, params *s3.GetBucketPolicyStatusInput, optFns ...func(*s3.Options)) (*s3.GetBucketPolicyStatusOutput, error) {
+	name := aws.ToString(params.Bucket)
+	f.mu.Lock()
+	f.getBucketPolicyStatusCalls = append(f.getBucketPolicyStatusCalls, name)
+	f.mu.Unlock()
+	if err := f.policyStatusErrByBucket[name]; err != nil {
+		return nil, err
+	}
+	return &s3.GetBucketPolicyStatusOutput{PolicyStatus: &types.PolicyStatus{IsPublic: aws.Bool(f.policyPublicByBucket[name])}}, nil
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"github.com/caltechlibrary/clasm/internal/awsclient"
+	"github.com/caltechlibrary/clasm/internal/bucketaccess"
 	"github.com/caltechlibrary/clasm/internal/inventory"
 	"github.com/caltechlibrary/clasm/internal/ui"
 )
@@ -33,10 +34,7 @@ const campusCIDR = "131.215.0.0/16"
 
 // accessEntry is one allowed source range. Label says whose it is and why; it
 // becomes the statement's Sid, so it is alphanumeric (see accessSid).
-type accessEntry struct {
-	CIDR  string `json:"cidr"`
-	Label string `json:"label"`
-}
+type accessEntry = bucketaccess.Entry
 
 // accessOpts carries what the operations need besides S3: where pre-images
 // go, the clock for their names, and the confirmation gates (a Confirm in the
@@ -86,75 +84,13 @@ func normalizeCIDR(s string) (string, error) {
 	return n.String(), nil
 }
 
-type accessStatement struct {
-	Sid       string                    `json:"Sid"`
-	Effect    string                    `json:"Effect"`
-	Principal any                       `json:"Principal"`
-	Action    any                       `json:"Action"`
-	Resource  any                       `json:"Resource"`
-	Condition map[string]map[string]any `json:"Condition,omitempty"`
+// splitPolicy and parseAccessEntries read the statements this feature wrote; the
+// definition is shared with the bucket listing (package bucketaccess).
+func splitPolicy(doc string) (string, []accessEntry, []json.RawMessage, error) {
+	return bucketaccess.Split(doc)
 }
 
-// ourEntry reports whether raw is a statement this feature writes (Allow, "*",
-// s3:GetObject on one bucket/* resource, one aws:SourceIp string) and returns
-// its entry. Anything else, including a hand-written list of CIDRs, is foreign.
-func ourEntry(raw json.RawMessage) (accessEntry, bool) {
-	var s accessStatement
-	if json.Unmarshal(raw, &s) != nil || s.Effect != "Allow" || s.Principal != "*" || s.Action != "s3:GetObject" {
-		return accessEntry{}, false
-	}
-	if res, ok := s.Resource.(string); !ok || !strings.HasPrefix(res, "arn:aws:s3:::") || !strings.HasSuffix(res, "/*") {
-		return accessEntry{}, false
-	}
-	if len(s.Condition) != 1 || len(s.Condition["IpAddress"]) != 1 {
-		return accessEntry{}, false
-	}
-	cidr, ok := s.Condition["IpAddress"]["aws:SourceIp"].(string)
-	if !ok {
-		return accessEntry{}, false
-	}
-	return accessEntry{CIDR: cidr, Label: s.Sid}, true
-}
-
-func splitPolicy(doc string) (version string, ours []accessEntry, foreign []json.RawMessage, err error) {
-	version = "2012-10-17"
-	if strings.TrimSpace(doc) == "" {
-		return version, nil, nil, nil
-	}
-	var p struct {
-		Version   string
-		Statement json.RawMessage
-	}
-	if err = json.Unmarshal([]byte(doc), &p); err != nil {
-		return "", nil, nil, fmt.Errorf("the bucket policy is not valid JSON: %w", err)
-	}
-	if p.Version != "" {
-		version = p.Version
-	}
-	var stmts []json.RawMessage
-	if len(p.Statement) > 0 {
-		if err = json.Unmarshal(p.Statement, &stmts); err != nil {
-			// A single statement object is also legal policy JSON.
-			stmts = []json.RawMessage{p.Statement}
-			err = nil
-		}
-	}
-	for _, raw := range stmts {
-		if e, ok := ourEntry(raw); ok {
-			ours = append(ours, e)
-		} else {
-			foreign = append(foreign, raw)
-		}
-	}
-	return version, ours, foreign, nil
-}
-
-// parseAccessEntries returns the entries this feature wrote into doc and the
-// number of other statements, which it never touches.
-func parseAccessEntries(doc string) ([]accessEntry, int, error) {
-	_, ours, foreign, err := splitPolicy(doc)
-	return ours, len(foreign), err
-}
+func parseAccessEntries(doc string) ([]accessEntry, int, error) { return bucketaccess.Parse(doc) }
 
 // buildAccessPolicy returns existing with its restriction statements replaced
 // by one statement per entry; foreign statements are kept as they were.
@@ -179,7 +115,7 @@ func buildAccessPolicy(bucket, existing string, entries []accessEntry) (string, 
 		if sids[sid]++; sids[sid] > 1 {
 			sid = fmt.Sprintf("%s%d", sid, sids[sid])
 		}
-		raw, err := json.Marshal(accessStatement{
+		raw, err := json.Marshal(bucketaccess.Statement{
 			Sid: sid, Effect: "Allow", Principal: "*", Action: "s3:GetObject",
 			Resource:  "arn:aws:s3:::" + bucket + "/*",
 			Condition: map[string]map[string]any{"IpAddress": {"aws:SourceIp": cidr}},
