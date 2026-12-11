@@ -141,24 +141,51 @@ sequence.
 ## S3 Menu
 
 Choosing S3 lists the account's current buckets (Name, Region, Static
-Website, Purpose), then presents:
+Website, Website Access, Purpose), then presents:
 
 1. Show Buckets
 2. Create Bucket
 3. Configure Static Website Hosting
-4. Browse & Manage Objects
-5. Manage Bucket Lifecycle Policies
-6. Delete Bucket
+4. Restrict Website Access
+5. Browse & Manage Objects
+6. Manage Bucket Lifecycle Policies
+7. Delete Bucket
 
-**Create Bucket** prompts a name (validated locally against S3's naming
-rules before ever calling AWS), a region, and a purpose --
-**website**, **backup**, or **internal**. The new bucket always has all
-four Public Access Block settings turned on (never public by omission)
-and is tagged with its Purpose, which the other S3 items read back later.
+The **Website Access** column says whether a bucket's policy limits who
+can read it: `no policy`, `restricted (N)` for a source-address
+restriction of N statements (see Restrict Website Access below), or
+`other policy` with S3's own verdict on whether it is public. From a
+script, `clasm s3 show-buckets -text` (or `-json`) prints the same
+list.
+
+**Create Bucket** asks for a **kind**, a name (validated locally
+against S3's naming rules before ever calling AWS), a region and an
+environment. The kinds are **private** (backups and internal data;
+purpose internal or backup), **website-campus** (a website readable only
+from the campus network), **website-public** (a website readable by
+anyone with no CloudFront; it needs the bucket name typed to confirm and
+says plainly that the bucket becomes world-readable) and
+**website-cloudfront** (a private bucket with a policy that lets one
+CloudFront distribution read it; the distribution ID may be left blank
+until the distribution exists, and running Create Bucket again with it
+adds the policy). Every kind turns all four Public Access Block settings
+on first (a public website turns off only the two policy settings, at the
+end) and tags the bucket Purpose, Environment and Origin. A bucket that
+already exists is not changed, except that a missing policy is added.
+The command-line form is `clasm s3 create-bucket [options] KIND BUCKET`.
 **Configure Static Website Hosting** picks a bucket and prompts index/
 error documents (defaulting to `index.html`/`error.html`); the bucket
 stays private -- fronting it publicly is CloudFront's job once that
-domain exists. **Browse & Manage Objects** picks a bucket (optionally
+domain exists. **Restrict Website Access** limits who can read a test
+website bucket, over its S3 website address, to a list of source
+addresses: a bucket policy that allows reading only from them. It can
+show the current access, restrict the bucket to the campus network
+(131.215.0.0/16), add or remove one address (a person's /32, with a
+label), and return the bucket to private. Every change shows its plan
+and asks first, and saves the bucket's old policy and Public Access
+Block settings under `~/.clasm_preimages/` before writing. Buckets
+tagged Environment `production` or `staged` are refused. The
+command-line form is `clasm s3 restrict-website-access`. **Browse & Manage Objects** picks a bucket (optionally
 linking a local directory for a two-pane view) and opens the interactive
 file manager: upload, download, delete, view/edit metadata, filter,
 find, sync a linked local directory, and tag one or more objects, all

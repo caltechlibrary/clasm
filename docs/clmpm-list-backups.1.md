@@ -1,6 +1,6 @@
-%clmpm-list-backups(1) user manual | version 0.0.14 366ab95
+%clmpm-list-backups(1) user manual | version 0.0.15 78bdd7b
 % R. S. Doiel
-% 2026-12-02
+% 2026-12-10
 
 # NAME
 
