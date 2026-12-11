@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // ErrCancelled is returned by RunPicker when the operator cancels
@@ -104,7 +104,7 @@ func (m *PickerModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 		return m, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if m.filter.filtering {
 			m.filter.handleFilterKey(msg)
 			return m, nil
@@ -131,7 +131,9 @@ func (m *PickerModel) windowHeight() int {
 	return filterableWindowHeight(m.height, m.cfg.Header != "", m.cfg.Description != "")
 }
 
-func (m *PickerModel) View() string {
+func (m *PickerModel) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *PickerModel) render() string {
 	if m.quitting {
 		return ""
 	}

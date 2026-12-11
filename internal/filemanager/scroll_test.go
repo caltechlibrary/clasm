@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/caltechlibrary/clasm/internal/tui"
 )
@@ -34,7 +34,7 @@ func TestModel_LargeListing_ScrollsToReachEntriesBelowTheFold(t *testing.T) {
 		t.Fatalf("test setup invalid: itemWindow=%d must be smaller than %d entries to exercise scrolling", itemWindow, len(keys))
 	}
 
-	out := m.View()
+	out := m.View().Content
 	if strings.Contains(out, "opensearch.xml") {
 		t.Fatalf("opensearch.xml should not be visible before scrolling down (window height %d, item is last of %d):\n%s", itemWindow, len(keys), out)
 	}
@@ -44,11 +44,11 @@ func TestModel_LargeListing_ScrollsToReachEntriesBelowTheFold(t *testing.T) {
 
 	// Move the cursor all the way to the last entry.
 	for range len(keys) {
-		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyDown})
+		_, cmd := m.Update(typeKey(tea.KeyDown))
 		drainCmd(m, cmd)
 	}
 
-	out = m.View()
+	out = m.View().Content
 	if !strings.Contains(out, "opensearch.xml") {
 		t.Fatalf("opensearch.xml should be visible after scrolling to the end:\n%s", out)
 	}
@@ -75,7 +75,7 @@ func TestModel_LargeListing_BoxHeightStaysBoundedRegardlessOfItemCount(t *testin
 	m.width, m.height = 100, 20
 	drainCmd(m, m.Init())
 
-	out := m.View()
+	out := m.View().Content
 	lineCount := strings.Count(out, "\n")
 	// Must stay close to the terminal's actual height regardless of a
 	// 500-object listing -- this is exactly the bug: before capping

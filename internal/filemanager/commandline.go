@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 // linkPromptMarker is a sentinel prefix distinguishing the ':link
@@ -52,7 +52,7 @@ func (m *Model) startUnlinkConfirm() (tea.Model, tea.Cmd) {
 // handleCommandLineKey edits the command-line buffer while it has focus
 // ('/' filter mode or ':' verb mode), dispatching on Enter and
 // discarding on Esc (DESIGN.md 21.4).
-func (m *Model) handleCommandLineKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) handleCommandLineKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "enter":
 		prefix, buf := m.cmdPrefix, m.cmdBuf
@@ -70,8 +70,8 @@ func (m *Model) handleCommandLineKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.cmdBuf = m.cmdBuf[:len(m.cmdBuf)-1]
 		}
 	default:
-		if len(msg.Runes) > 0 {
-			m.cmdBuf += string(msg.Runes)
+		if msg.Text != "" {
+			m.cmdBuf += msg.Text
 		}
 	}
 	return m, nil

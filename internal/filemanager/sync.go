@@ -3,9 +3,9 @@ package filemanager
 import (
 	"fmt"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/caltechlibrary/clasm/internal/s3diff"
 )

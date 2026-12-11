@@ -18,18 +18,35 @@ func asTerminal(t *testing.T) {
 	t.Cleanup(func() { writerIsTerminal = old })
 }
 
-func TestStartProgressTicker_PrintsPeriodically(t *testing.T) {
-	asTerminal(t)
-	var buf bytes.Buffer
+// bubbletea v2 draws through a cell renderer that needs a terminal size, so a
+// bytes.Buffer receives no frames to count; the animation is checked on the
+// model instead (a pty run showed the real thing drawing). Each tick must
+// advance the spinner glyph, and every frame must carry the label.
+func TestProgressModel_TicksAdvanceTheSpinner(t *testing.T) {
+	m := newProgressModel("waiting", DefaultSpinnerInterval)
+	frames := map[string]bool{}
+	for i := 0; i < 4; i++ {
+		view := m.View().Content
+		if !strings.Contains(view, "waiting") {
+			t.Fatalf("frame %d has no label:\n%s", i, view)
+		}
+		glyph := strings.SplitN(view, " waiting", 2)[0]
+		frames[glyph] = true
+		m.Update(progressTickMsg{})
+	}
+	if len(frames) < 2 {
+		t.Errorf("got %d distinct spinner frames over 4 ticks, want at least 2", len(frames))
+	}
+}
 
-	stop := startProgressTicker(&buf, "waiting")
-	time.Sleep(3 * DefaultSpinnerInterval)
-	stop()
-
-	out := buf.String()
-	count := strings.Count(out, "waiting")
-	if count < 2 {
-		t.Errorf("got %d frames in output, want at least 2:\n%s", count, out)
+func TestProgressModel_StopQuitsAndBlanksTheView(t *testing.T) {
+	m := newProgressModel("waiting", DefaultSpinnerInterval)
+	_, cmd := m.Update(progressStopMsg{})
+	if cmd == nil {
+		t.Fatal("stop returned no command, want tea.Quit")
+	}
+	if got := m.View().Content; got != "" {
+		t.Errorf("view after stop = %q, want empty", got)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/caltechlibrary/clasm/internal/tui"
 )
 
@@ -61,7 +62,9 @@ func (m *Model) paneItemWindowHeight() int {
 // panes. Box drawing itself is internal/tui (DESIGN.md, "Terminal UI
 // Architecture: Menus, Actions, Lists, and Managers"), shared with every
 // other bubbletea-based screen in clasm.
-func (m *Model) View() string {
+func (m *Model) View() tea.View { return tea.NewView(m.render()) }
+
+func (m *Model) render() string {
 	if m.quitting {
 		return ""
 	}
