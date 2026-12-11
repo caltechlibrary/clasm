@@ -1,4 +1,4 @@
-%clasm-tag-management(1) user manual | version 0.0.15 78bdd7b
+%clasm-tag-management(1) user manual | version 0.0.15 d95d16d
 % R. S. Doiel
 % 2026-12-10
 
