@@ -57,7 +57,7 @@ clasm is not v0.0.15, check these against `clasm help compute` first.
 
   ~~~shell
   NAME=caltechauthors-test-v13
-  CI=~/WorkLab/caltechauthors/cloud-init.yaml   # on the v13 branch
+  CI=./cloud-init.yaml   # run from a checkout of the v13 branch
   ~~~
 
 - [ ] Create the launch template (nothing is created unless every check passes):
@@ -121,7 +121,7 @@ clasm is not v0.0.15, check these against `clasm help compute` first.
 
   ~~~shell
   NAME=caltechdata-test-v14
-  CI=~/WorkLab/caltechdata/cloud-init.yaml   # on the v14 branch
+  CI=./cloud-init.yaml   # run from a checkout of the v14 branch
   ~~~
 
 - [ ] Create the launch template (nothing is created unless every check passes):
