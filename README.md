@@ -21,7 +21,7 @@ clasm compute start-ec2-instance test-instance
 clasm compute stop-ec2-instance -no-wait test-instance
 ~~~
 
-The command line is experimental: names and JSON keys may still change. See [docs/user_manual.md](docs/user_manual.md), "Non-interactive (CLI) Usage", for every form.
+The command line is experimental: names and JSON keys may still change. See [docs/user_manual.md](docs/user_manual.md), "Non-interactive (CLI) Usage", for every form. To stand up an RDM v13 or v14 instance step by step, follow [docs/rdm-instance-checklists.md](docs/rdm-instance-checklists.md).
 
 ## Destructive actions and safeguards
 

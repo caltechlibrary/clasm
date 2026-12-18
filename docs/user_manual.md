@@ -1352,6 +1352,9 @@ pages are installed as man pages:
 | `clasm-cli(7)` | `cli` | running clasm without the menus |
 | `clasm-exit-codes(7)` | `exit-codes` | the exit status of the command-line forms |
 
+Step-by-step checklists for standing up an RDM v13 or v14 instance, in the TUI
+and on the command line, are in `rdm-instance-checklists.md`, next to this manual.
+
 An unknown topic is a usage error (exit 2) that lists the valid ones. `help`,
 `version` and `license` are reserved words, in clasm and in clmpm: no domain,
 action or verb is named one.
